@@ -41,9 +41,10 @@ let holdWorld = null;
 let pendingLocal = null;
 let gateMode = "signin";
 let saveTimer = 0;
-let saveChain = Promise.resolve();
 let savesOpen = true;
 let holdWrites = false;
+let saveSerial = 0;
+let saveAbort = null;
 let authReady = false;
 
 function $(id) {
@@ -176,44 +177,73 @@ function syncPressed(role) {
 function scheduleSave() {
   if (!savesOpen || recovering) return;
   if (holdWrites) holdWrites = false;
-  if (!guestMode && !currentSession) return;
+  if (!guestMode && !(currentSession && currentSession.access_token)) return;
   setSaveState("Saving…");
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(function () { flushSave(); }, 700);
+  saveTimer = setTimeout(function () { flushSave(false); }, 700);
 }
 
-function flushSave() {
+function flushSave(keepalive) {
   clearTimeout(saveTimer);
   saveTimer = 0;
   if (!savesOpen || recovering || holdWrites) return Promise.resolve();
+  const data = snapshot();
   if (guestMode) {
     try {
-      writeGuest();
+      localStorage.setItem(GUEST_KEY, JSON.stringify(data));
       setSaveState("Saved");
     } catch (err) {
       setSaveState("Not saved");
     }
     return Promise.resolve();
   }
-  if (!currentSession) return Promise.resolve();
-  const run = saveChain.then(function () { return writeSave(); });
-  saveChain = run.then(function () {
-    setSaveState("Saved");
-  }, function () {
+  const token = currentSession && currentSession.access_token;
+  const userId = currentSession && currentSession.user && currentSession.user.id;
+  if (!token || !userId) {
     setSaveState("Not saved");
+    return Promise.resolve();
+  }
+  // A new save supersedes any request still running, so a hung creator
+  // write cannot block the garden write or a later one.
+  const serial = ++saveSerial;
+  if (saveAbort) saveAbort.abort();
+  const controller = keepalive ? null : new AbortController();
+  saveAbort = controller;
+  setSaveState("Saving…");
+  const init = {
+    method: "POST",
+    keepalive: !!keepalive,
+    headers: {
+      apikey: supabaseKey,
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify({
+      user_id: userId,
+      data: data,
+      updated_at: new Date().toISOString(),
+    }),
+  };
+  if (controller) init.signal = controller.signal;
+  let req;
+  try {
+    req = fetch(supabaseUrl + "/rest/v1/saves?on_conflict=user_id", init);
+  } catch (err) {
+    if (serial === saveSerial) setSaveState("Not saved");
+    return Promise.resolve();
+  }
+  return req.then(function (res) {
+    if (serial !== saveSerial) return null;
+    if (!res.ok) throw new Error("save failed");
+    setSaveState("Saved");
+    return null;
+  }).catch(function (err) {
+    if (serial !== saveSerial) return null;
+    if (err && err.name === "AbortError") return null;
+    setSaveState("Not saved");
+    return null;
   });
-  return saveChain;
-}
-
-async function writeSave() {
-  const session = currentSession;
-  if (!session) return;
-  const { error } = await supabase.from("saves").upsert({
-    user_id: session.user.id,
-    data: snapshot(),
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "user_id" });
-  if (error) throw error;
 }
 
 async function loadSave(session) {
@@ -740,8 +770,8 @@ async function deleteSave() {
   button.disabled = true;
   savesOpen = false;
   clearTimeout(saveTimer);
+  if (saveAbort) saveAbort.abort();
   try {
-    await saveChain.catch(function () {});
     if (currentSession) {
       const { error } = await supabase.from("saves").delete().eq("user_id", currentSession.user.id);
       if (error) throw error;
@@ -845,9 +875,9 @@ function bind() {
   });
 
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden") flushSave();
+    if (document.visibilityState === "hidden") flushSave(true);
   });
-  window.addEventListener("pagehide", function () { flushSave(); });
+  window.addEventListener("pagehide", function () { flushSave(true); });
 }
 
 function onAuthEvent(event, session) {
