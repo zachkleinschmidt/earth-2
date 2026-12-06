@@ -1,327 +1,841 @@
-(function () {
-  "use strict";
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
+import { supabaseUrl, supabaseKey, enabledProviders, providers } from "./config.js";
 
-  const KEY = "earth2.v1";
-  const ROLES = ["adam", "eve"];
-  const FIELDS = [
-    { key: "skin", label: "Skin", kind: "swatch", group: "skin" },
-    { key: "hairStyle", label: "Hair", kind: "choice", group: "hairStyle" },
-    { key: "hairColor", label: "Hair color", kind: "swatch", group: "hairColor" },
-    { key: "eye", label: "Eyes", kind: "swatch", group: "eye" },
-    { key: "clothing", label: "Clothing", kind: "choice", group: "clothing" },
-    { key: "clothColor", label: "Clothing color", kind: "swatch", group: "clothColor" },
-  ];
+const ROLES = ["adam", "eve"];
+const FIELDS = [
+  { key: "skin", label: "Skin", kind: "swatch", group: "skin" },
+  { key: "hairStyle", label: "Hair", kind: "choice", group: "hairStyle" },
+  { key: "hairColor", label: "Hair color", kind: "swatch", group: "hairColor" },
+  { key: "eye", label: "Eyes", kind: "swatch", group: "eye" },
+  { key: "clothing", label: "Clothing", kind: "choice", group: "clothing" },
+  { key: "clothColor", label: "Clothing color", kind: "swatch", group: "clothColor" },
+];
 
-  const state = load() || fresh();
-  const cards = {};
-  let garden = null;
-  let titleRaf = 0;
-  let titleLast = 0;
-  let titleAcc = 0;
-  let titleFrame = 0;
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    flowType: "pkce",
+  },
+});
 
-  function fresh() {
-    return {
-      screen: "title",
-      adam: Object.assign({}, Earth2.DEFAULTS.adam),
-      eve: Object.assign({}, Earth2.DEFAULTS.eve),
-    };
+const state = fresh();
+const cards = {};
+let garden = null;
+let titleRaf = 0;
+let titleLast = 0;
+let titleAcc = 0;
+let titleFrame = 0;
+let gateRaf = 0;
+let gateLast = 0;
+let gateAcc = 0;
+let gatePhase = 0;
+let currentSession = null;
+let guestMode = false;
+let signedInUserId = null;
+let recovering = false;
+let keepProgress = false;
+let holdWorld = null;
+let gateMode = "signin";
+let saveTimer = 0;
+let saveChain = Promise.resolve();
+let savesOpen = true;
+let authReady = false;
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function fresh() {
+  return {
+    screen: "title",
+    adam: Object.assign({}, Earth2.DEFAULTS.adam),
+    eve: Object.assign({}, Earth2.DEFAULTS.eve),
+  };
+}
+
+function resetMemory() {
+  const next = fresh();
+  state.screen = next.screen;
+  state.adam = next.adam;
+  state.eve = next.eve;
+  ROLES.forEach(function (role) {
+    if (cards[role]) cards[role].input.value = state[role].name;
+  });
+}
+
+function snapshot() {
+  const screen = state.screen === "garden" || state.screen === "creator" || state.screen === "title"
+    ? state.screen
+    : "creator";
+  return {
+    screen: screen,
+    adam: Earth2.sanitizePerson(state.adam, Earth2.DEFAULTS.adam),
+    eve: Earth2.sanitizePerson(state.eve, Earth2.DEFAULTS.eve),
+  };
+}
+
+function applySave(data) {
+  const source = data && typeof data === "object" ? data : {};
+  const screen = source.screen;
+  state.screen = screen === "garden" || screen === "creator" || screen === "title" ? screen : "creator";
+  state.adam = Earth2.sanitizePerson(source.adam, Earth2.DEFAULTS.adam);
+  state.eve = Earth2.sanitizePerson(source.eve, Earth2.DEFAULTS.eve);
+  ROLES.forEach(function (role) {
+    if (cards[role]) cards[role].input.value = state[role].name;
+  });
+}
+
+function setGuest(on) {
+  document.querySelectorAll(".guest-badge").forEach(function (el) {
+    el.hidden = !on;
+  });
+}
+
+function setSaveState(text) {
+  document.querySelectorAll(".save-state").forEach(function (el) {
+    el.hidden = !text;
+    el.textContent = text || "";
+  });
+  const live = $("save-live");
+  if (live) live.textContent = text || "";
+}
+
+function pageUrl() {
+  const url = new URL(window.location.href);
+  url.hash = "";
+  url.search = "";
+  return url.href;
+}
+
+function show(screen) {
+  ["title", "gate", "creator", "garden"].forEach(function (name) {
+    const el = $("screen-" + name);
+    const on = name === screen;
+    el.hidden = !on;
+    el.classList.toggle("active", on);
+  });
+  if (garden) {
+    garden.stop();
+    garden = null;
   }
-
-  function load() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      const screen = data && data.screen;
-      return {
-        screen: screen === "creator" || screen === "garden" ? screen : "title",
-        adam: Earth2.sanitizePerson(data && data.adam, Earth2.DEFAULTS.adam),
-        eve: Earth2.sanitizePerson(data && data.eve, Earth2.DEFAULTS.eve),
-      };
-    } catch (err) {
-      return null;
-    }
-  }
-
-  function persist() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({
-        screen: state.screen,
-        adam: state.adam,
-        eve: state.eve,
-      }));
-    } catch (err) {
-      /* Private browsing can refuse storage; the garden still runs. */
-    }
-  }
-
-  function $(id) {
-    return document.getElementById(id);
-  }
-
-  function show(screen) {
-    ["title", "creator", "garden"].forEach(function (name) {
-      const el = $("screen-" + name);
-      const on = name === screen;
-      el.hidden = !on;
-      el.classList.toggle("active", on);
-    });
-    if (garden) {
-      garden.stop();
-      garden = null;
-    }
-    if (screen === "title") startTitle();
-    else stopTitle();
-    if (screen === "creator") paintAll();
-    if (screen === "garden") garden = Earth2.mountGarden($("world"), state);
-  }
-
-  function paintAll() {
+  if (screen === "title") startTitle();
+  else stopTitle();
+  if (screen === "gate") startGate();
+  else stopGate();
+  if (screen === "creator") {
     ROLES.forEach(function (role) {
-      Earth2.paintPortrait(cards[role].canvas, state[role]);
-      cards[role].canvas.setAttribute("aria-label", state[role].name + " preview");
-      syncPressed(role);
+      cards[role].input.value = state[role].name;
     });
-  }
-
-  function syncPressed(role) {
-    const card = cards[role];
-    card.root.querySelectorAll("[data-key]").forEach(function (button) {
-      const on = state[role][button.dataset.key] === button.dataset.value;
-      button.setAttribute("aria-checked", on ? "true" : "false");
-      button.tabIndex = 0;
-    });
-  }
-
-  function randomize(role) {
-    const person = state[role];
-    const before = JSON.stringify(person);
-    for (let attempt = 0; attempt < 4; attempt++) {
-      FIELDS.forEach(function (field) {
-        const list = Earth2.OPTIONS[field.group];
-        person[field.key] = list[Math.floor(Math.random() * list.length)].id;
-      });
-      if (JSON.stringify(person) !== before) break;
-    }
     paintAll();
-    persist();
   }
+  if (screen === "garden") garden = Earth2.mountGarden($("world"), state);
+  state.screen = screen === "gate" ? state.screen : screen;
+}
 
-  function buildCard(role) {
-    const person = state[role];
-    const card = document.createElement("article");
-    card.className = "card";
+function paintAll() {
+  ROLES.forEach(function (role) {
+    Earth2.paintPortrait(cards[role].canvas, state[role]);
+    const name = state[role].name.trim() || "Unnamed";
+    cards[role].canvas.setAttribute("aria-label", name + " preview");
+    syncPressed(role);
+  });
+}
 
-    const canvas = document.createElement("canvas");
-    canvas.className = "preview";
-    canvas.width = Earth2.PORTRAIT.w;
-    canvas.height = Earth2.PORTRAIT.h;
-    card.appendChild(canvas);
+function syncPressed(role) {
+  cards[role].root.querySelectorAll("[data-key]").forEach(function (button) {
+    const on = state[role][button.dataset.key] === button.dataset.value;
+    button.setAttribute("aria-checked", on ? "true" : "false");
+  });
+}
 
-    const nameLabel = document.createElement("label");
-    nameLabel.className = "name-field";
-    const nameCaption = document.createElement("span");
-    nameCaption.className = "field-label";
-    nameCaption.textContent = "Name";
-    const input = document.createElement("input");
-    input.type = "text";
-    input.maxLength = 16;
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.autocapitalize = "words";
-    input.enterKeyHint = "done";
-    input.value = person.name;
-    input.setAttribute("aria-label", role === "adam" ? "First name" : "Second name");
-    input.addEventListener("input", function () {
-      state[role].name = input.value.slice(0, 16);
-      canvas.setAttribute("aria-label", (state[role].name.trim() || "Unnamed") + " preview");
-      persist();
-    });
-    nameLabel.appendChild(nameCaption);
-    nameLabel.appendChild(input);
-    card.appendChild(nameLabel);
+function scheduleSave() {
+  if (!savesOpen || guestMode || !currentSession || recovering) return;
+  setSaveState("Saving…");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function () { flushSave(); }, 700);
+}
 
-    FIELDS.forEach(function (field) {
-      const wrap = document.createElement("div");
-      wrap.className = "field";
-      const caption = document.createElement("div");
-      caption.className = "field-label";
-      caption.id = role + "-" + field.key + "-label";
-      caption.textContent = field.label;
-      const group = document.createElement("div");
-      group.className = field.kind === "swatch" ? "swatches" : "choices";
-      group.setAttribute("role", "radiogroup");
-      group.setAttribute("aria-labelledby", caption.id);
-      Earth2.OPTIONS[field.group].forEach(function (option) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.key = field.key;
-        button.dataset.value = option.id;
-        button.setAttribute("role", "radio");
-        button.setAttribute("aria-checked", person[field.key] === option.id ? "true" : "false");
-        if (field.kind === "swatch") {
-          button.className = "swatch";
-          button.style.setProperty("--c", option.color);
-          button.setAttribute("aria-label", option.label);
-          button.title = option.label;
-        } else {
-          button.className = "choice";
-          button.textContent = option.label;
-        }
-        button.addEventListener("click", function () {
-          state[role][field.key] = option.id;
-          Earth2.paintPortrait(canvas, state[role]);
-          syncPressed(role);
-          persist();
-        });
-        group.appendChild(button);
+function flushSave() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!savesOpen || guestMode || !currentSession || recovering) return Promise.resolve();
+  const run = saveChain.then(function () { return writeSave(); });
+  saveChain = run.then(function () {
+    setSaveState("Saved");
+  }, function () {
+    setSaveState("Not saved");
+  });
+  return saveChain;
+}
+
+async function writeSave() {
+  const session = currentSession;
+  if (!session) return;
+  const { error } = await supabase.from("saves").upsert({
+    user_id: session.user.id,
+    data: snapshot(),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" });
+  if (error) throw error;
+}
+
+async function loadSave(session) {
+  const { data, error } = await supabase
+    .from("saves")
+    .select("data")
+    .eq("user_id", session.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? data.data : null;
+}
+
+async function enterAccount(session) {
+  currentSession = session;
+  guestMode = false;
+  signedInUserId = session.user.id;
+  setGuest(false);
+  if (recovering) {
+    show("gate");
+    setGateMode("recover");
+    return;
+  }
+  let cloud = null;
+  try {
+    cloud = await loadSave(session);
+  } catch (err) {
+    setSaveState("Not saved");
+    show("creator");
+    return;
+  }
+  if (cloud) {
+    applySave(cloud);
+    setSaveState("Saved");
+    show(state.screen === "title" ? "creator" : state.screen);
+    return;
+  }
+  if (keepProgress && holdWorld) {
+    applySave(holdWorld);
+    keepProgress = false;
+    holdWorld = null;
+    show(state.screen === "title" ? "creator" : state.screen);
+    await flushSave();
+    return;
+  }
+  resetMemory();
+  setSaveState("");
+  show("creator");
+}
+
+function leaveAccount() {
+  currentSession = null;
+  signedInUserId = null;
+  guestMode = false;
+  keepProgress = false;
+  holdWorld = null;
+  recovering = false;
+  clearTimeout(saveTimer);
+  resetMemory();
+  setGuest(false);
+  setSaveState("");
+  show("title");
+}
+
+function explainAuthError(error) {
+  const message = (error && error.message) || "Something went wrong. Try again.";
+  const lower = message.toLowerCase();
+  if (lower.indexOf("invalid login") !== -1 || lower.indexOf("invalid credentials") !== -1) {
+    return "That email and password don't match.";
+  }
+  if (lower.indexOf("email not confirmed") !== -1) {
+    return "Confirm your email first, then sign in.";
+  }
+  if (lower.indexOf("already registered") !== -1 || lower.indexOf("already been registered") !== -1) {
+    return "That email already has an account. Sign in instead.";
+  }
+  if (lower.indexOf("password") !== -1 && lower.indexOf("6") !== -1) {
+    return "Use at least 6 characters.";
+  }
+  return message;
+}
+
+function showGateError(text) {
+  const el = $("gate-error");
+  if (!text) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = text;
+}
+
+function setGateMode(mode) {
+  gateMode = mode;
+  const auth = $("gate-auth");
+  const check = $("gate-check");
+  const recover = $("gate-recover");
+  const providers = $("gate-providers");
+  const guest = $("gate-guest");
+  const guestNote = $("gate-guest-note");
+  const or = $("gate-or");
+  auth.hidden = mode === "check" || mode === "recover";
+  check.hidden = mode !== "check";
+  recover.hidden = mode !== "recover";
+  const social = mode === "signin" || mode === "signup";
+  providers.hidden = !social;
+  guest.hidden = !social;
+  guestNote.hidden = !social;
+  or.hidden = !social;
+  $("gate-password-wrap").hidden = mode === "forgot";
+  $("gate-password").required = mode === "signin" || mode === "signup";
+  $("gate-email").required = mode !== "recover";
+  $("gate-forgot").hidden = mode !== "signin";
+  const title = $("gate-title");
+  const lead = $("gate-lead");
+  const submit = $("gate-submit");
+  const swap = $("gate-switch");
+  lead.hidden = mode === "check";
+  if (mode === "signup") {
+    title.textContent = "Create an account";
+    lead.textContent = keepProgress
+      ? "Create an account to keep this garden."
+      : "A password is enough. Throwaway email is fine.";
+    submit.textContent = "Create account";
+    swap.textContent = "Already have an account? Sign in";
+    $("gate-password").autocomplete = "new-password";
+  } else if (mode === "forgot") {
+    title.textContent = "Reset password";
+    lead.textContent = "We'll email you a link.";
+    submit.textContent = "Send reset link";
+    swap.textContent = "Back to sign in";
+  } else if (mode === "check") {
+    title.textContent = "Check your email";
+  } else if (mode === "recover") {
+    title.textContent = "New password";
+    lead.textContent = "Choose a new password for this account.";
+  } else {
+    title.textContent = "The gate";
+    lead.textContent = "Sign in, or walk in as a guest.";
+    submit.textContent = "Sign in";
+    swap.textContent = "Need an account? Sign up";
+    $("gate-password").autocomplete = "current-password";
+  }
+  showGateError("");
+}
+
+function currentEmail() {
+  return $("gate-email").value.trim().toLowerCase();
+}
+
+async function submitGate(event) {
+  event.preventDefault();
+  if (gateMode === "recover") {
+    setNewPassword();
+    return;
+  }
+  if (gateMode === "check") return;
+  const email = currentEmail();
+  const password = $("gate-password").value;
+  const submit = $("gate-submit");
+  if (!email || !email.includes("@")) {
+    showGateError("Enter an email address.");
+    return;
+  }
+  if ((gateMode === "signin" || gateMode === "signup") && password.length < 6) {
+    showGateError("Use at least 6 characters.");
+    return;
+  }
+  submit.disabled = true;
+  showGateError("");
+  try {
+    if (gateMode === "forgot") {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: pageUrl(),
       });
-      group.addEventListener("keydown", function (event) {
-        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-        const buttons = Array.prototype.slice.call(group.querySelectorAll("[role='radio']"));
-        const index = buttons.indexOf(document.activeElement);
-        if (index < 0) return;
-        event.preventDefault();
-        const dir = event.key === "ArrowRight" ? 1 : buttons.length - 1;
-        const next = buttons[(index + dir) % buttons.length];
-        next.click();
-        next.focus();
+      if (error) throw error;
+      $("gate-check-copy").textContent = "Check your email to reset your password.";
+      setGateMode("check");
+      return;
+    }
+    if (gateMode === "signup") {
+      const { data, error } = await supabase.auth.signUp({
+        email: email,
+        password: password,
+        options: { emailRedirectTo: pageUrl() },
       });
-      wrap.appendChild(caption);
-      wrap.appendChild(group);
-      card.appendChild(wrap);
-    });
-
-    const shuffle = document.createElement("button");
-    shuffle.type = "button";
-    shuffle.className = "btn ghost randomize";
-    shuffle.textContent = "Randomize";
-    shuffle.addEventListener("click", function () { randomize(role); });
-    card.appendChild(shuffle);
-
-    cards[role] = { root: card, canvas: canvas, input: input };
-    return card;
-  }
-
-  function normalizeNames() {
-    ROLES.forEach(function (role) {
-      const clean = state[role].name.trim().slice(0, 16);
-      state[role].name = clean || Earth2.DEFAULTS[role].name;
-      cards[role].input.value = state[role].name;
-    });
-  }
-
-  function startTitle() {
-    stopTitle();
-    const canvas = $("title-tree");
-    canvas.width = Earth2.TREE.w;
-    canvas.height = Earth2.TREE.h;
-    const ctx = canvas.getContext("2d");
-    titleLast = performance.now();
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const loop = function (now) {
-      const dt = now - titleLast;
-      titleLast = now;
-      if (!calm) {
-        titleAcc += dt;
-        if (titleAcc > 280) {
-          titleAcc = 0;
-          titleFrame += 1;
-        }
-      }
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = "#5ea844";
-      ctx.fillRect(0, Earth2.TREE.h - 10, Earth2.TREE.w, 10);
-      ctx.fillStyle = "#4c9336";
-      ctx.fillRect(6, Earth2.TREE.h - 8, 2, 3);
-      ctx.fillStyle = "#f2d35c";
-      ctx.fillRect(5, Earth2.TREE.h - 12, 3, 2);
-      ctx.fillStyle = "#ee88b0";
-      ctx.fillRect(36, Earth2.TREE.h - 12, 3, 2);
-      ctx.drawImage(Earth2.knowledgeSprite(titleFrame), 0, 0);
-      titleRaf = requestAnimationFrame(loop);
-    };
-    titleRaf = requestAnimationFrame(loop);
-  }
-
-  function stopTitle() {
-    cancelAnimationFrame(titleRaf);
-    titleRaf = 0;
-  }
-
-  function resetWorld() {
-    try {
-      localStorage.removeItem(KEY);
-    } catch (err) { /* ignore */ }
-    const next = fresh();
-    state.screen = next.screen;
-    state.adam = next.adam;
-    state.eve = next.eve;
-    ROLES.forEach(function (role) {
-      cards[role].input.value = state[role].name;
-    });
-    show("title");
-  }
-
-  function arm(button, onConfirm) {
-    const label = button.textContent;
-    let timer = 0;
-    button.addEventListener("click", function () {
-      if (button.dataset.armed === "yes") {
-        clearTimeout(timer);
-        button.dataset.armed = "no";
-        button.textContent = label;
-        onConfirm();
+      if (error) throw error;
+      const identities = data.user && data.user.identities;
+      if (data.user && Array.isArray(identities) && identities.length === 0) {
+        showGateError("That email already has an account. Sign in instead.");
+        setGateMode("signin");
         return;
       }
-      button.dataset.armed = "yes";
-      button.textContent = "Erase everyone?";
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        button.dataset.armed = "no";
-        button.textContent = label;
-      }, 2400);
-    });
-  }
-
-  function boot() {
-    const cast = $("cast");
-    ROLES.forEach(function (role) {
-      cast.appendChild(buildCard(role));
-    });
-
-    $("begin").addEventListener("click", function () {
-      state.screen = "creator";
-      persist();
-      show("creator");
-    });
-
-    $("enter").addEventListener("click", function () {
-      normalizeNames();
-      state.screen = "garden";
-      persist();
-      show("garden");
-    });
-
-    $("edit").addEventListener("click", function () {
-      state.screen = "creator";
-      persist();
-      show("creator");
-    });
-
-    arm($("restart-creator"), resetWorld);
-    arm($("restart-garden"), resetWorld);
-
-    if (state.screen !== "title" && state.screen !== "creator" && state.screen !== "garden") {
-      state.screen = "title";
+      if (!data.session) {
+        $("gate-check-copy").textContent = "Check your email to confirm.";
+        setGateMode("check");
+        return;
+      }
+      return;
     }
-    show(state.screen);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email,
+      password: password,
+    });
+    if (error) throw error;
+  } catch (err) {
+    showGateError(explainAuthError(err));
+  } finally {
+    submit.disabled = false;
   }
+}
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
+async function setNewPassword() {
+  const password = $("gate-new-password").value;
+  if (password.length < 6) {
+    showGateError("Use at least 6 characters.");
+    return;
   }
-})();
+  $("gate-set-password").disabled = true;
+  try {
+    const { error } = await supabase.auth.updateUser({ password: password });
+    if (error) throw error;
+    recovering = false;
+    $("gate-new-password").value = "";
+    signedInUserId = null;
+    if (currentSession) await enterAccount(currentSession);
+  } catch (err) {
+    showGateError(explainAuthError(err));
+  } finally {
+    $("gate-set-password").disabled = false;
+  }
+}
+
+function buildProviders() {
+  const root = $("gate-providers");
+  const enabled = new Set(enabledProviders);
+  providers.forEach(function (provider) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn oauth";
+    if (!enabled.has(provider.id)) {
+      button.classList.add("soon");
+      button.disabled = true;
+      button.textContent = provider.label + " · Coming soon";
+      root.appendChild(button);
+      return;
+    }
+    button.textContent = provider.label;
+    button.addEventListener("click", function () {
+      showGateError("");
+      supabase.auth.signInWithOAuth({
+        provider: provider.id,
+        options: {
+          redirectTo: pageUrl(),
+          scopes: provider.scopes,
+        },
+      }).then(function (result) {
+        if (result.error) showGateError(explainAuthError(result.error));
+      });
+    });
+    root.appendChild(button);
+  });
+}
+
+function randomize(role) {
+  const person = state[role];
+  const before = JSON.stringify(person);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    FIELDS.forEach(function (field) {
+      const list = Earth2.OPTIONS[field.group];
+      person[field.key] = list[Math.floor(Math.random() * list.length)].id;
+    });
+    if (JSON.stringify(person) !== before) break;
+  }
+  paintAll();
+  scheduleSave();
+}
+
+function buildCard(role) {
+  const person = state[role];
+  const card = document.createElement("article");
+  card.className = "card";
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "preview";
+  canvas.width = Earth2.PORTRAIT.w;
+  canvas.height = Earth2.PORTRAIT.h;
+  card.appendChild(canvas);
+
+  const nameLabel = document.createElement("label");
+  nameLabel.className = "name-field";
+  const nameCaption = document.createElement("span");
+  nameCaption.className = "field-label";
+  nameCaption.textContent = "Name";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 16;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.autocapitalize = "words";
+  input.enterKeyHint = "done";
+  input.value = person.name;
+  input.setAttribute("aria-label", role === "adam" ? "First name" : "Second name");
+  input.addEventListener("input", function () {
+    state[role].name = input.value.slice(0, 16);
+    const name = state[role].name.trim() || "Unnamed";
+    canvas.setAttribute("aria-label", name + " preview");
+    scheduleSave();
+  });
+  nameLabel.appendChild(nameCaption);
+  nameLabel.appendChild(input);
+  card.appendChild(nameLabel);
+
+  FIELDS.forEach(function (field) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    const caption = document.createElement("div");
+    caption.className = "field-label";
+    caption.id = role + "-" + field.key + "-label";
+    caption.textContent = field.label;
+    const group = document.createElement("div");
+    group.className = field.kind === "swatch" ? "swatches" : "choices";
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-labelledby", caption.id);
+    Earth2.OPTIONS[field.group].forEach(function (option) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.key = field.key;
+      button.dataset.value = option.id;
+      button.setAttribute("role", "radio");
+      button.setAttribute("aria-checked", person[field.key] === option.id ? "true" : "false");
+      if (field.kind === "swatch") {
+        button.className = "swatch";
+        button.style.setProperty("--c", option.color);
+        button.setAttribute("aria-label", option.label);
+        button.title = option.label;
+      } else {
+        button.className = "choice";
+        button.textContent = option.label;
+      }
+      button.addEventListener("click", function () {
+        state[role][field.key] = option.id;
+        Earth2.paintPortrait(canvas, state[role]);
+        syncPressed(role);
+        scheduleSave();
+      });
+      group.appendChild(button);
+    });
+    group.addEventListener("keydown", function (event) {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const buttons = Array.prototype.slice.call(group.querySelectorAll("[role='radio']"));
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const dir = event.key === "ArrowRight" ? 1 : buttons.length - 1;
+      const next = buttons[(index + dir) % buttons.length];
+      next.click();
+      next.focus();
+    });
+    wrap.appendChild(caption);
+    wrap.appendChild(group);
+    card.appendChild(wrap);
+  });
+
+  const shuffle = document.createElement("button");
+  shuffle.type = "button";
+  shuffle.className = "btn ghost randomize";
+  shuffle.textContent = "Randomize";
+  shuffle.addEventListener("click", function () { randomize(role); });
+  card.appendChild(shuffle);
+
+  cards[role] = { root: card, canvas: canvas, input: input };
+  return card;
+}
+
+function normalizeNames() {
+  ROLES.forEach(function (role) {
+    const clean = state[role].name.trim().slice(0, 16);
+    state[role].name = clean || Earth2.DEFAULTS[role].name;
+    cards[role].input.value = state[role].name;
+  });
+}
+
+function startTitle() {
+  stopTitle();
+  const canvas = $("title-tree");
+  canvas.width = Earth2.TREE.w;
+  canvas.height = Earth2.TREE.h;
+  const ctx = canvas.getContext("2d");
+  titleLast = performance.now();
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const loop = function (now) {
+    const dt = now - titleLast;
+    titleLast = now;
+    if (!calm) {
+      titleAcc += dt;
+      if (titleAcc > 280) {
+        titleAcc = 0;
+        titleFrame += 1;
+      }
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#5ea844";
+    ctx.fillRect(0, Earth2.TREE.h - 10, Earth2.TREE.w, 10);
+    ctx.fillStyle = "#4c9336";
+    ctx.fillRect(6, Earth2.TREE.h - 8, 2, 3);
+    ctx.fillStyle = "#f2d35c";
+    ctx.fillRect(5, Earth2.TREE.h - 12, 3, 2);
+    ctx.fillStyle = "#ee88b0";
+    ctx.fillRect(36, Earth2.TREE.h - 12, 3, 2);
+    ctx.drawImage(Earth2.knowledgeSprite(titleFrame), 0, 0);
+    titleRaf = requestAnimationFrame(loop);
+  };
+  titleRaf = requestAnimationFrame(loop);
+}
+
+function stopTitle() {
+  cancelAnimationFrame(titleRaf);
+  titleRaf = 0;
+}
+
+function startGate() {
+  stopGate();
+  const canvas = $("gate-garden");
+  Earth2.paintEdenStill(canvas, 0);
+  gateLast = performance.now();
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const loop = function (now) {
+    const dt = now - gateLast;
+    gateLast = now;
+    if (!calm) {
+      gateAcc += dt;
+      if (gateAcc > 280) {
+        gateAcc = 0;
+        gatePhase = (gatePhase + 1) % 10;
+        Earth2.paintEdenStill(canvas, gatePhase);
+      }
+    }
+    gateRaf = requestAnimationFrame(loop);
+  };
+  gateRaf = requestAnimationFrame(loop);
+}
+
+function stopGate() {
+  cancelAnimationFrame(gateRaf);
+  gateRaf = 0;
+}
+
+function resetWorld() {
+  resetMemory();
+  show("title");
+  if (currentSession && !guestMode) scheduleSave();
+}
+
+function arm(button, onConfirm) {
+  const label = button.textContent;
+  let timer = 0;
+  button.addEventListener("click", function () {
+    if (button.dataset.armed === "yes") {
+      clearTimeout(timer);
+      button.dataset.armed = "no";
+      button.textContent = label;
+      onConfirm();
+      return;
+    }
+    button.dataset.armed = "yes";
+    button.textContent = "Erase everyone?";
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      button.dataset.armed = "no";
+      button.textContent = label;
+    }, 2400);
+  });
+}
+
+function openMenu() {
+  const signedIn = !!(currentSession && !guestMode);
+  $("settings-keep").hidden = !guestMode;
+  $("settings-delete").hidden = !signedIn;
+  $("settings-signout").hidden = !signedIn;
+  $("settings-delete").dataset.armed = "no";
+  $("settings-delete").textContent = "Delete my save";
+  $("settings-note").textContent = guestMode
+    ? "Guest: progress won't be saved."
+    : signedIn
+      ? "This account's garden is stored for you alone."
+      : "";
+  $("settings-dialog").showModal();
+}
+
+function playGuest() {
+  guestMode = true;
+  currentSession = null;
+  signedInUserId = null;
+  keepProgress = false;
+  setGuest(true);
+  setSaveState("");
+  show(state.screen === "garden" ? "garden" : "creator");
+}
+
+function offerSignup() {
+  holdWorld = snapshot();
+  keepProgress = true;
+  guestMode = false;
+  setGuest(false);
+  const dialog = $("settings-dialog");
+  if (dialog.open) dialog.close();
+  show("gate");
+  setGateMode("signup");
+}
+
+async function deleteSave() {
+  const button = $("settings-delete");
+  if (button.dataset.armed !== "yes") {
+    button.dataset.armed = "yes";
+    button.textContent = "Delete it for good?";
+    return;
+  }
+  button.disabled = true;
+  savesOpen = false;
+  clearTimeout(saveTimer);
+  try {
+    await saveChain.catch(function () {});
+    const { error } = await supabase.from("saves").delete().eq("user_id", currentSession.user.id);
+    if (error) throw error;
+    resetMemory();
+    setSaveState("");
+    $("settings-dialog").close();
+    show("creator");
+  } catch (err) {
+    setSaveState("Not saved");
+    button.textContent = "Delete my save";
+    button.dataset.armed = "no";
+  } finally {
+    savesOpen = true;
+    button.disabled = false;
+  }
+}
+
+async function signOut() {
+  clearTimeout(saveTimer);
+  await flushSave();
+  const { error } = await supabase.auth.signOut();
+  if (error) setSaveState("Not saved");
+  const dialog = $("settings-dialog");
+  if (dialog.open) dialog.close();
+}
+
+function bind() {
+  const cast = $("cast");
+  ROLES.forEach(function (role) {
+    cast.appendChild(buildCard(role));
+  });
+  buildProviders();
+
+  $("begin").addEventListener("click", function () {
+    if (currentSession && !guestMode) {
+      show(state.screen === "garden" ? "garden" : "creator");
+      return;
+    }
+    show("gate");
+    setGateMode("signin");
+  });
+
+  $("gate-form").addEventListener("submit", submitGate);
+  $("gate-switch").addEventListener("click", function () {
+    if (gateMode === "signup") setGateMode("signin");
+    else if (gateMode === "forgot") setGateMode("signin");
+    else setGateMode("signup");
+  });
+  $("gate-forgot").addEventListener("click", function () { setGateMode("forgot"); });
+  $("gate-back").addEventListener("click", function () { setGateMode("signin"); });
+  $("gate-guest").addEventListener("click", playGuest);
+  $("gate-toggle").addEventListener("click", function () {
+    const input = $("gate-password");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    $("gate-toggle").textContent = show ? "Hide" : "Show";
+    $("gate-toggle").setAttribute("aria-pressed", show ? "true" : "false");
+  });
+  $("gate-set-password").addEventListener("click", setNewPassword);
+
+  $("enter").addEventListener("click", function () {
+    normalizeNames();
+    show("garden");
+    flushSave();
+  });
+  $("edit").addEventListener("click", function () {
+    show("creator");
+    flushSave();
+  });
+  arm($("restart-creator"), resetWorld);
+  arm($("restart-garden"), resetWorld);
+  $("menu-creator").addEventListener("click", openMenu);
+  $("menu-garden").addEventListener("click", openMenu);
+  $("settings-keep").addEventListener("click", offerSignup);
+  $("settings-delete").addEventListener("click", deleteSave);
+  $("settings-signout").addEventListener("click", signOut);
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushSave();
+  });
+  window.addEventListener("pagehide", function () { flushSave(); });
+}
+
+function onAuthEvent(event, session) {
+  if (event === "TOKEN_REFRESHED") {
+    if (session) currentSession = session;
+    return;
+  }
+  if (event === "PASSWORD_RECOVERY") {
+    recovering = true;
+    currentSession = session;
+    show("gate");
+    setGateMode("recover");
+    return;
+  }
+  if (event === "SIGNED_OUT") {
+    leaveAccount();
+    return;
+  }
+  if (event === "INITIAL_SESSION" || event === "SIGNED_IN") {
+    if (event === "INITIAL_SESSION") {
+      if (authReady) return;
+      authReady = true;
+      if (!session) {
+        show("title");
+        return;
+      }
+    }
+    if (!session) return;
+    if (signedInUserId === session.user.id && !recovering) {
+      currentSession = session;
+      return;
+    }
+    signedInUserId = session.user.id;
+    enterAccount(session);
+  }
+}
+
+function boot() {
+  try { localStorage.removeItem("earth2.v1"); } catch (err) { /* ignore */ }
+  bind();
+  supabase.auth.onAuthStateChange(function (event, session) {
+    setTimeout(function () { onAuthEvent(event, session); }, 0);
+  });
+  setTimeout(function () {
+    if (authReady) return;
+    supabase.auth.getSession().then(function (result) {
+      if (authReady) return;
+      onAuthEvent("INITIAL_SESSION", result.data.session);
+    });
+  }, 2000);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", boot);
+} else {
+  boot();
+}

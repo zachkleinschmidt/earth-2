@@ -8,7 +8,7 @@ Earth 2 is a living simulated world built on karma: good and evil, yin and yang,
 
 ## This slice
 
-Slice 1 is the Garden of Eden. Name Adam and Eve, choose how they look, and watch them wander. The karma meter rests at the midpoint: balanced. Characters are kept in this browser with localStorage. Start over clears them.
+Slice 2 is the gate. Sign in with email and a password and the garden is kept in your account. Play as a guest and nothing is stored. The karma meter still rests at balanced.
 
 Open `index.html` with any static server. From this folder:
 
@@ -18,8 +18,8 @@ python3 -m http.server
 
 ## Roadmap
 
-- **Slice 1** — Eden character creator. This slice.
-- **Slice 2** — Secure login with a proven provider (for example Clerk) and saving worlds.
+- **Slice 1** — Eden character creator.
+- **Slice 2** — Secure login and cloud saves. This slice.
 - **Slice 3** — Karma simulation, where Adam and Eve make choices.
 - **Slice 4** — God powers: blessings, disasters, plagues, anything.
 - **Later** — Body customization, world rule sets (powers or no powers), and Phase 2 stream mode, where Twitch, YouTube, and Kick chat votes on what God does.

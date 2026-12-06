@@ -396,4 +396,45 @@
       },
     };
   };
+
+  let edenGround = null;
+  let edenProps = null;
+
+  Earth2.paintEdenStill = function (canvas, phase) {
+    if (!edenGround) edenGround = buildGround();
+    if (!edenProps) edenProps = collectTrees();
+    if (canvas.width !== WORLD_W) canvas.width = WORLD_W;
+    if (canvas.height !== WORLD_H) canvas.height = WORLD_H;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(edenGround, 0, 0);
+    drawWater(ctx, phase || 0);
+    const queue = [];
+    edenProps.trees.forEach(function (tree) {
+      queue.push({
+        y: (tree.r + 1) * TILE,
+        draw: function () {
+          const spr = Earth2.oakSprite(tree.variant);
+          ctx.drawImage(
+            spr,
+            tree.c * TILE + TILE / 2 - Earth2.OAK.anchorX,
+            (tree.r + 1) * TILE - Earth2.OAK.anchorY
+          );
+        },
+      });
+    });
+    if (edenProps.know) {
+      const base = (edenProps.know.maxR + 1) * TILE;
+      const center = ((edenProps.know.minC + edenProps.know.maxC + 1) / 2) * TILE;
+      queue.push({
+        y: base,
+        draw: function () {
+          const spr = Earth2.knowledgeSprite(phase || 0);
+          ctx.drawImage(spr, Math.round(center - spr.width / 2), base - 64);
+        },
+      });
+    }
+    queue.sort(function (a, b) { return a.y - b.y; });
+    queue.forEach(function (item) { item.draw(); });
+  };
 })();

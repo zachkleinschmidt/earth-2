@@ -21,10 +21,67 @@
       <p class="credit">created by GodRecall (@godrecall)</p>
     </section>
 
+    <section id="screen-gate" class="screen" hidden>
+      <h1 class="sr-only">Sign in</h1>
+      <canvas id="gate-garden" width="320" height="240" aria-hidden="true"></canvas>
+      <div class="gate-shade" aria-hidden="true"></div>
+      <div class="gate-scroll">
+        <form id="gate-form" class="gate-frame" novalidate>
+          <p class="pixel-kicker">Earth 2</p>
+          <h2 id="gate-title" class="pixel-title">The gate</h2>
+          <p id="gate-lead" class="gate-lead">Sign in, or walk in as a guest.</p>
+          <p id="gate-error" class="gate-error" role="alert" hidden></p>
+
+          <div id="gate-auth">
+            <label class="gate-field">
+              <span class="field-label">Email</span>
+              <input id="gate-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
+            </label>
+            <div id="gate-password-wrap" class="gate-field">
+              <span class="field-label" id="gate-password-label">Password</span>
+              <div class="gate-pass">
+                <input id="gate-password" type="password" autocomplete="current-password" minlength="6" aria-labelledby="gate-password-label" required>
+                <button id="gate-toggle" class="btn ghost show-pass" type="button" aria-pressed="false">Show</button>
+              </div>
+            </div>
+            <button id="gate-submit" class="btn primary gate-submit" type="submit">Sign in</button>
+            <div class="gate-links">
+              <button id="gate-switch" type="button">Need an account? Sign up</button>
+              <button id="gate-forgot" type="button">Forgot password</button>
+            </div>
+          </div>
+
+          <div id="gate-check" hidden>
+            <p id="gate-check-copy" class="gate-lead">Check your email to confirm.</p>
+            <button id="gate-back" class="btn ghost" type="button">Back to sign in</button>
+          </div>
+
+          <div id="gate-recover" hidden>
+            <label class="gate-field">
+              <span class="field-label">New password</span>
+              <input id="gate-new-password" type="password" autocomplete="new-password" minlength="6">
+            </label>
+            <button id="gate-set-password" class="btn primary gate-submit" type="button">Set password</button>
+          </div>
+
+          <p id="gate-or" class="gate-or">or</p>
+          <div id="gate-providers" class="gate-providers"></div>
+          <button id="gate-guest" class="btn ghost gate-submit" type="button">Play as guest</button>
+          <p id="gate-guest-note" class="gate-note">Guest: progress won't be saved.</p>
+          <p class="gate-privacy"><a href="privacy.html">Privacy</a></p>
+        </form>
+      </div>
+    </section>
+
     <section id="screen-creator" class="screen" hidden>
       <header class="creator-head">
         <h1>Shape them</h1>
         <p>Name them, then choose a form.</p>
+        <div class="status-row">
+          <p class="guest-badge" hidden>Guest: progress won't be saved</p>
+          <p class="save-state" hidden></p>
+          <button id="menu-creator" class="btn ghost" type="button">Menu</button>
+        </div>
       </header>
       <div id="cast" class="cast"></div>
       <div class="creator-actions">
@@ -36,7 +93,11 @@
     <section id="screen-garden" class="screen" hidden>
       <h1 class="sr-only">Garden of Eden</h1>
       <header class="topbar">
-        <p class="karma-label">World karma: <em>balanced</em></p>
+        <div class="status-stack">
+          <p class="karma-label">World karma: <em>balanced</em></p>
+          <p class="guest-badge" hidden>Guest: progress won't be saved</p>
+          <p class="save-state" hidden></p>
+        </div>
         <div class="meter" aria-hidden="true">
           <div class="meter-track">
             <div class="meter-yin"></div>
@@ -51,6 +112,7 @@
         </div>
         <div class="top-actions">
           <button id="edit" class="btn ghost" type="button">Edit</button>
+          <button id="menu-garden" class="btn ghost" type="button">Menu</button>
           <button id="restart-garden" class="btn ghost" type="button">Start over</button>
         </div>
       </header>
@@ -61,10 +123,23 @@
       </div>
     </section>
   </div>
+  <p id="save-live" class="sr-only" aria-live="polite"></p>
+  <dialog id="settings-dialog" class="settings-dialog">
+    <form method="dialog" class="settings-panel">
+      <p class="pixel-kicker">Earth 2</p>
+      <h2>Menu</h2>
+      <p id="settings-note"></p>
+      <button id="settings-keep" class="btn primary" type="button" hidden>Sign up to keep progress</button>
+      <button id="settings-signout" class="btn ghost" type="button" hidden>Sign out</button>
+      <button id="settings-delete" class="btn danger" type="button" hidden>Delete my save</button>
+      <p class="gate-privacy"><a href="privacy.html">Privacy</a></p>
+      <button class="btn ghost" type="submit" value="close">Close</button>
+    </form>
+  </dialog>
   <noscript><p class="noscript">Earth 2 needs JavaScript to tend the garden.</p></noscript>
   <script src="js/data.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/garden.js"></script>
-  <script src="js/main.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
