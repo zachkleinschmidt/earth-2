@@ -8,7 +8,7 @@ Earth 2 is a living simulated world built on karma: good and evil, yin and yang,
 
 ## This slice
 
-Slice 2 is the gate. Sign in with email and a password and the garden is kept in your account. Play as a guest and nothing is stored. The karma meter still rests at balanced.
+Slice 2 is the gate. Sign in with email, Google, X, or Facebook and the garden is kept in your account. A guest garden stays in this browser only. The karma meter still rests at balanced.
 
 Open `index.html` with any static server. From this folder:
 

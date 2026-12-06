@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 import { supabaseUrl, supabaseKey, enabledProviders, providers } from "./config.js";
 
+const GUEST_KEY = "earth2.guest.v1";
 const ROLES = ["adam", "eve"];
 const FIELDS = [
   { key: "skin", label: "Skin", kind: "swatch", group: "skin" },
@@ -37,10 +38,12 @@ let signedInUserId = null;
 let recovering = false;
 let keepProgress = false;
 let holdWorld = null;
+let pendingLocal = null;
 let gateMode = "signin";
 let saveTimer = 0;
 let saveChain = Promise.resolve();
 let savesOpen = true;
+let holdWrites = false;
 let authReady = false;
 
 function $(id) {
@@ -74,6 +77,26 @@ function snapshot() {
     adam: Earth2.sanitizePerson(state.adam, Earth2.DEFAULTS.adam),
     eve: Earth2.sanitizePerson(state.eve, Earth2.DEFAULTS.eve),
   };
+}
+
+function readGuest() {
+  try {
+    const raw = localStorage.getItem(GUEST_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return null;
+    return data;
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeGuest() {
+  localStorage.setItem(GUEST_KEY, JSON.stringify(snapshot()));
+}
+
+function clearGuest() {
+  try { localStorage.removeItem(GUEST_KEY); } catch (err) { /* ignore */ }
 }
 
 function applySave(data) {
@@ -151,7 +174,9 @@ function syncPressed(role) {
 }
 
 function scheduleSave() {
-  if (!savesOpen || guestMode || !currentSession || recovering) return;
+  if (!savesOpen || recovering) return;
+  if (holdWrites) holdWrites = false;
+  if (!guestMode && !currentSession) return;
   setSaveState("Saving…");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () { flushSave(); }, 700);
@@ -160,7 +185,17 @@ function scheduleSave() {
 function flushSave() {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  if (!savesOpen || guestMode || !currentSession || recovering) return Promise.resolve();
+  if (!savesOpen || recovering || holdWrites) return Promise.resolve();
+  if (guestMode) {
+    try {
+      writeGuest();
+      setSaveState("Saved");
+    } catch (err) {
+      setSaveState("Not saved");
+    }
+    return Promise.resolve();
+  }
+  if (!currentSession) return Promise.resolve();
   const run = saveChain.then(function () { return writeSave(); });
   saveChain = run.then(function () {
     setSaveState("Saved");
@@ -215,12 +250,11 @@ async function enterAccount(session) {
     show(state.screen === "title" ? "creator" : state.screen);
     return;
   }
-  if (keepProgress && holdWorld) {
-    applySave(holdWorld);
-    keepProgress = false;
-    holdWorld = null;
-    show(state.screen === "title" ? "creator" : state.screen);
-    await flushSave();
+  const local = readGuest() || (keepProgress ? holdWorld : null);
+  if (local) {
+    pendingLocal = local;
+    show("creator");
+    $("import-dialog").showModal();
     return;
   }
   resetMemory();
@@ -427,14 +461,14 @@ function buildProviders() {
       return;
     }
     button.textContent = provider.label;
+    button.dataset.provider = provider.id;
     button.addEventListener("click", function () {
       showGateError("");
+      const options = { redirectTo: pageUrl() };
+      if (provider.scopes) options.scopes = provider.scopes;
       supabase.auth.signInWithOAuth({
         provider: provider.id,
-        options: {
-          redirectTo: pageUrl(),
-          scopes: provider.scopes,
-        },
+        options: options,
       }).then(function (result) {
         if (result.error) showGateError(explainAuthError(result.error));
       });
@@ -628,9 +662,14 @@ function stopGate() {
 }
 
 function resetWorld() {
+  const wasGuest = guestMode;
   resetMemory();
+  if (wasGuest) clearGuest();
+  guestMode = false;
+  setGuest(false);
+  setSaveState("");
   show("title");
-  if (currentSession && !guestMode) scheduleSave();
+  if (currentSession && !wasGuest) scheduleSave();
 }
 
 function arm(button, onConfirm) {
@@ -657,12 +696,12 @@ function arm(button, onConfirm) {
 function openMenu() {
   const signedIn = !!(currentSession && !guestMode);
   $("settings-keep").hidden = !guestMode;
-  $("settings-delete").hidden = !signedIn;
+  $("settings-delete").hidden = !(signedIn || guestMode);
   $("settings-signout").hidden = !signedIn;
   $("settings-delete").dataset.armed = "no";
   $("settings-delete").textContent = "Delete my save";
   $("settings-note").textContent = guestMode
-    ? "Guest: progress won't be saved."
+    ? "Guest: progress is saved on this browser only."
     : signedIn
       ? "This account's garden is stored for you alone."
       : "";
@@ -681,6 +720,7 @@ function playGuest() {
 
 function offerSignup() {
   holdWorld = snapshot();
+  try { writeGuest(); } catch (err) { /* full storage */ }
   keepProgress = true;
   guestMode = false;
   setGuest(false);
@@ -702,11 +742,16 @@ async function deleteSave() {
   clearTimeout(saveTimer);
   try {
     await saveChain.catch(function () {});
-    const { error } = await supabase.from("saves").delete().eq("user_id", currentSession.user.id);
-    if (error) throw error;
+    if (currentSession) {
+      const { error } = await supabase.from("saves").delete().eq("user_id", currentSession.user.id);
+      if (error) throw error;
+    }
+    clearGuest();
+    holdWrites = true;
     resetMemory();
     setSaveState("");
     $("settings-dialog").close();
+    if (guestMode) setGuest(true);
     show("creator");
   } catch (err) {
     setSaveState("Not saved");
@@ -777,6 +822,27 @@ function bind() {
   $("settings-keep").addEventListener("click", offerSignup);
   $("settings-delete").addEventListener("click", deleteSave);
   $("settings-signout").addEventListener("click", signOut);
+  $("import-yes").addEventListener("click", async function () {
+    const local = pendingLocal;
+    pendingLocal = null;
+    keepProgress = false;
+    holdWorld = null;
+    $("import-dialog").close();
+    if (!local) return;
+    applySave(local);
+    show(state.screen === "title" ? "creator" : state.screen);
+    await flushSave();
+    clearGuest();
+  });
+  $("import-no").addEventListener("click", function () {
+    pendingLocal = null;
+    keepProgress = false;
+    holdWorld = null;
+    clearGuest();
+    resetMemory();
+    $("import-dialog").close();
+    show("creator");
+  });
 
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") flushSave();
@@ -805,6 +871,15 @@ function onAuthEvent(event, session) {
       if (authReady) return;
       authReady = true;
       if (!session) {
+        const guest = readGuest();
+        if (guest) {
+          guestMode = true;
+          applySave(guest);
+          setGuest(true);
+          setSaveState("Saved");
+          show(state.screen === "title" ? "creator" : state.screen);
+          return;
+        }
         show("title");
         return;
       }

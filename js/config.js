@@ -2,11 +2,12 @@
 export const supabaseUrl = "https://qcebzqartvqebcjnvzvr.supabase.co";
 export const supabaseKey = "sb_publishable_487ZW6Wwm-VsxfZmexuQ7Q_I54qXSoG";
 
-// Add an id to turn that button on: "google", "x", "facebook".
-export const enabledProviders = [];
+// Supabase provider id for X (OAuth 2.0) is "x".
+// Google and X use the provider default scopes. Facebook asks only for email.
+export const enabledProviders = ["google", "x", "facebook"];
 
 export const providers = [
-  { id: "google", label: "Continue with Google", scopes: "openid email" },
-  { id: "x", label: "Continue with X", scopes: "users.read users.email" },
+  { id: "google", label: "Continue with Google" },
+  { id: "x", label: "Continue with X" },
   { id: "facebook", label: "Continue with Facebook", scopes: "email" },
 ];

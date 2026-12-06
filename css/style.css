@@ -564,14 +564,32 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 16px;
 }
 
 .btn.oauth {
   width: 100%;
-  background: rgba(244, 240, 230, 0.06);
-  color: var(--ink);
-  border: 2px solid var(--line);
   border-radius: 0;
+  border: 2px solid transparent;
+  font-weight: 700;
+}
+
+.btn.oauth[data-provider="google"] {
+  background: #fff;
+  color: #202124;
+  border-color: #dadce0;
+}
+
+.btn.oauth[data-provider="x"] {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}
+
+.btn.oauth[data-provider="facebook"] {
+  background: #1877f2;
+  color: #fff;
+  border-color: #1877f2;
 }
 
 .btn.soon {
@@ -581,14 +599,30 @@ input:focus-visible {
 
 .gate-note { font-size: 14px; text-align: center; }
 
-.gate-privacy {
+.gate-privacy,
+.site-footer {
   margin-top: 12px;
   text-align: center;
 }
 
+.site-footer {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 .gate-privacy a,
+.site-footer a,
 .privacy a {
   color: var(--gold-2);
+}
+
+#screen-title .site-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(44px + env(safe-area-inset-bottom));
 }
 
 .guest-badge,
