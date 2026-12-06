@@ -2,7 +2,7 @@
 
 Earth 2 is a living simulated world built on karma: good and evil, yin and yang, balance. You play as God. You can do anything. The people in the world make choices, those choices shift karma, and the world reacts.
 
-**Play:** https://zachkleinschmidt.github.io/earth-2/
+**Play:** https://godrecall.com/earth-2/
 
 ![Adam and Eve in the Garden of Eden, under the Tree of Knowledge, with the karma meter balanced](docs/screenshot.png)
 
@@ -30,4 +30,4 @@ Created by GodRecall (@godrecall).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 Zachary Kleinschmidt (GodRecall). All rights reserved. The code is public to view, not to reuse. See [LICENSE](LICENSE).
