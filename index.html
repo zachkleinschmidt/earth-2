@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Earth 2 is a browser god-sim. In the beginning, there was you.">
+  <meta name="theme-color" content="#101814">
+  <title>Earth 2</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23101814'/%3E%3Crect x='7' y='9' width='2' height='6' fill='%236b4630'/%3E%3Crect x='3' y='5' width='10' height='6' fill='%232f7a38'/%3E%3Crect x='5' y='3' width='6' height='3' fill='%23e6c36a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <section id="screen-title" class="screen" hidden>
+      <div class="title-wrap">
+        <canvas id="title-tree" class="title-tree" width="48" height="68" aria-hidden="true"></canvas>
+        <h1>Earth 2</h1>
+        <p class="tagline">In the beginning, there was you.</p>
+        <button id="begin" class="btn primary" type="button">Begin</button>
+      </div>
+      <p class="credit">created by GodRecall (@godrecall)</p>
+    </section>
+
+    <section id="screen-creator" class="screen" hidden>
+      <header class="creator-head">
+        <h1>Shape them</h1>
+        <p>Name them, then choose a form.</p>
+      </header>
+      <div id="cast" class="cast"></div>
+      <div class="creator-actions">
+        <button id="restart-creator" class="btn ghost" type="button">Start over</button>
+        <button id="enter" class="btn primary" type="button">Enter the Garden</button>
+      </div>
+    </section>
+
+    <section id="screen-garden" class="screen" hidden>
+      <h1 class="sr-only">Garden of Eden</h1>
+      <header class="topbar">
+        <p class="karma-label">World karma: <em>balanced</em></p>
+        <div class="meter" aria-hidden="true">
+          <div class="meter-track">
+            <div class="meter-yin"></div>
+            <div class="meter-yang"></div>
+          </div>
+          <svg class="meter-knob" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="48" fill="#f4f0e6" stroke="#1a1730" stroke-width="2"></circle>
+            <path fill="#1a1730" d="M50 2a48 48 0 0 1 0 96 24 24 0 0 1 0-48 24 24 0 0 0 0-48z"></path>
+            <circle cx="50" cy="26" r="8" fill="#f4f0e6"></circle>
+            <circle cx="50" cy="74" r="8" fill="#1a1730"></circle>
+          </svg>
+        </div>
+        <div class="top-actions">
+          <button id="edit" class="btn ghost" type="button">Edit</button>
+          <button id="restart-garden" class="btn ghost" type="button">Start over</button>
+        </div>
+      </header>
+      <div class="garden-main">
+        <div class="world-stage">
+          <canvas id="world" width="320" height="240" role="img" aria-label="Garden of Eden"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
+  <noscript><p class="noscript">Earth 2 needs JavaScript to tend the garden.</p></noscript>
+  <script src="js/data.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/garden.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
