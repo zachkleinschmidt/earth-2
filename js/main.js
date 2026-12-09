@@ -39,6 +39,8 @@ let recovering = false;
 let keepProgress = false;
 let holdWorld = null;
 let pendingLocal = null;
+let pendingCloud = null;
+let importMode = "empty";
 let gateMode = "signin";
 let saveTimer = 0;
 let savesOpen = true;
@@ -219,8 +221,13 @@ function syncPressed(role) {
   });
 }
 
+function importOpen() {
+  const dialog = $("import-dialog");
+  return !!(dialog && dialog.open);
+}
+
 function scheduleSave() {
-  if (!savesOpen || recovering) return;
+  if (!savesOpen || recovering || importOpen()) return;
   if (holdWrites) holdWrites = false;
   if (!guestMode && !(currentSession && currentSession.access_token)) return;
   setSaveState("Saving…");
@@ -231,7 +238,7 @@ function scheduleSave() {
 function flushSave(keepalive) {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  if (!savesOpen || recovering || holdWrites) return Promise.resolve();
+  if (!savesOpen || recovering || holdWrites || importOpen()) return Promise.resolve();
   const data = snapshot();
   if (guestMode) {
     try {
@@ -301,12 +308,89 @@ async function loadSave(session) {
   return data ? data.data : null;
 }
 
+function guestWaiting() {
+  return readGuest() || (keepProgress ? holdWorld : null);
+}
+
+function openImport(local, cloud) {
+  pendingLocal = local;
+  pendingCloud = cloud || null;
+  importMode = cloud ? "conflict" : "empty";
+  holdWrites = true;
+  const title = $("import-title");
+  const copy = $("import-copy");
+  const yes = $("import-yes");
+  const no = $("import-no");
+  if (cloud) {
+    title.textContent = "This account already has a garden";
+    copy.textContent = "It stays as it is unless you replace it. Your guest garden remains on this browser if you keep the account one.";
+    yes.textContent = "Keep the account garden";
+    no.textContent = "Replace it with the guest garden";
+    yes.className = "btn primary";
+    no.className = "btn danger";
+  } else {
+    title.textContent = "Keep this garden?";
+    copy.textContent = "Save this guest garden to the account you just signed in with?";
+    yes.textContent = "Save it to this account";
+    no.textContent = "Start fresh";
+    yes.className = "btn primary";
+    no.className = "btn ghost";
+  }
+  show("creator");
+  const dialog = $("import-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+function finishImport() {
+  pendingLocal = null;
+  pendingCloud = null;
+  keepProgress = false;
+  holdWorld = null;
+  holdWrites = false;
+  const dialog = $("import-dialog");
+  if (dialog.open) dialog.close();
+}
+
+function useAccountGarden() {
+  const cloud = pendingCloud;
+  finishImport();
+  if (!cloud) {
+    clearGuest();
+    resetMemory();
+    setSaveState("");
+    show("creator");
+    return;
+  }
+  applySave(cloud);
+  setSaveState("Saved");
+  show(state.screen === "title" ? "creator" : state.screen);
+}
+
+function useGuestGarden() {
+  const local = pendingLocal;
+  finishImport();
+  if (!local) {
+    show("creator");
+    return;
+  }
+  applySave(local);
+  show(state.screen === "title" ? "creator" : state.screen);
+  flushSave().then(function () { clearGuest(); });
+}
+
 async function enterAccount(session) {
   currentSession = session;
   guestMode = false;
   signedInUserId = session.user.id;
   setGuest(false);
+  const local = guestWaiting();
+  if (local) {
+    holdWrites = true;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+  }
   if (recovering) {
+    holdWrites = false;
     show("gate");
     setGateMode("recover");
     return;
@@ -315,21 +399,24 @@ async function enterAccount(session) {
   try {
     cloud = await loadSave(session);
   } catch (err) {
+    holdWrites = false;
     setSaveState("Not saved");
     show("creator");
     return;
   }
+  if (local && cloud) {
+    openImport(local, cloud);
+    return;
+  }
+  if (local) {
+    openImport(local, null);
+    return;
+  }
+  holdWrites = false;
   if (cloud) {
     applySave(cloud);
     setSaveState("Saved");
     show(state.screen === "title" ? "creator" : state.screen);
-    return;
-  }
-  const local = readGuest() || (keepProgress ? holdWorld : null);
-  if (local) {
-    pendingLocal = local;
-    show("creator");
-    $("import-dialog").showModal();
     return;
   }
   resetMemory();
@@ -339,6 +426,11 @@ async function enterAccount(session) {
 
 function leaveAccount() {
   cancelShift();
+  pendingLocal = null;
+  pendingCloud = null;
+  holdWrites = false;
+  const importDialog = $("import-dialog");
+  if (importDialog && importDialog.open) importDialog.close();
   currentSession = null;
   signedInUserId = null;
   guestMode = false;
@@ -1031,26 +1123,17 @@ function bind() {
   $("settings-keep").addEventListener("click", offerSignup);
   $("settings-delete").addEventListener("click", deleteSave);
   $("settings-signout").addEventListener("click", signOut);
-  $("import-yes").addEventListener("click", async function () {
-    const local = pendingLocal;
-    pendingLocal = null;
-    keepProgress = false;
-    holdWorld = null;
-    $("import-dialog").close();
-    if (!local) return;
-    applySave(local);
-    show(state.screen === "title" ? "creator" : state.screen);
-    await flushSave();
-    clearGuest();
+  $("import-yes").addEventListener("click", function () {
+    if (importMode === "conflict") useAccountGarden();
+    else useGuestGarden();
   });
   $("import-no").addEventListener("click", function () {
-    pendingLocal = null;
-    keepProgress = false;
-    holdWorld = null;
-    clearGuest();
-    resetMemory();
-    $("import-dialog").close();
-    show("creator");
+    if (importMode === "conflict") useGuestGarden();
+    else useAccountGarden();
+  });
+  $("import-dialog").addEventListener("close", function () {
+    if (!pendingLocal) return;
+    useAccountGarden();
   });
 
   document.addEventListener("visibilitychange", function () {
