@@ -312,6 +312,15 @@ function guestWaiting() {
   return readGuest() || (keepProgress ? holdWorld : null);
 }
 
+function castNames(data) {
+  function one(raw, fallback) {
+    if (!raw || typeof raw.name !== "string") return fallback;
+    const name = raw.name.trim().slice(0, 16);
+    return name || fallback;
+  }
+  return one(data && data.adam, "Adam") + " and " + one(data && data.eve, "Eve");
+}
+
 function openImport(local, cloud) {
   pendingLocal = local;
   pendingCloud = cloud || null;
@@ -319,19 +328,24 @@ function openImport(local, cloud) {
   holdWrites = true;
   const title = $("import-title");
   const copy = $("import-copy");
+  const cast = $("import-cast");
   const yes = $("import-yes");
   const no = $("import-no");
+  const guest = castNames(local);
   if (cloud) {
+    const account = castNames(cloud);
     title.textContent = "This account already has a garden";
     copy.textContent = "It stays as it is unless you replace it. Your guest garden remains on this browser if you keep the account one.";
-    yes.textContent = "Keep the account garden";
-    no.textContent = "Replace it with the guest garden";
+    cast.textContent = "Account garden: " + account + "\nGuest garden: " + guest;
+    yes.textContent = "Keep " + account;
+    no.textContent = "Replace it with " + guest;
     yes.className = "btn primary";
     no.className = "btn danger";
   } else {
     title.textContent = "Keep this garden?";
     copy.textContent = "Save this guest garden to the account you just signed in with?";
-    yes.textContent = "Save it to this account";
+    cast.textContent = "Guest garden: " + guest;
+    yes.textContent = "Save " + guest;
     no.textContent = "Start fresh";
     yes.className = "btn primary";
     no.className = "btn ghost";

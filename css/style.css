@@ -522,6 +522,12 @@ input:focus-visible {
   margin-top: 8px;
 }
 
+.settings-panel p.import-cast {
+  color: var(--gold-2);
+  font-family: var(--serif);
+  white-space: pre-line;
+}
+
 .gate-field { display: block; }
 
 .gate-field input,
