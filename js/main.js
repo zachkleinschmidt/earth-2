@@ -39,6 +39,8 @@ let recovering = false;
 let keepProgress = false;
 let holdWorld = null;
 let pendingLocal = null;
+let pendingCloud = null;
+let importMode = "empty";
 let gateMode = "signin";
 let saveTimer = 0;
 let savesOpen = true;
@@ -54,27 +56,48 @@ function $(id) {
 function fresh() {
   return {
     screen: "title",
-    adam: Object.assign({}, Earth2.DEFAULTS.adam),
-    eve: Object.assign({}, Earth2.DEFAULTS.eve),
+    era: "eden",
+    karma: 0,
+    adam: Object.assign({ form: "adam" }, Earth2.DEFAULTS.adam),
+    eve: Object.assign({ form: "eve" }, Earth2.DEFAULTS.eve),
   };
+}
+
+function stampForms() {
+  state.adam.form = "adam";
+  state.eve.form = "eve";
+}
+
+function clampKarma(value) {
+  let karma = Math.round(Number(value));
+  if (!isFinite(karma)) karma = 0;
+  if (karma > 100) karma = 100;
+  if (karma < -100) karma = -100;
+  return karma;
 }
 
 function resetMemory() {
   const next = fresh();
   state.screen = next.screen;
+  state.era = next.era;
+  state.karma = next.karma;
   state.adam = next.adam;
   state.eve = next.eve;
   ROLES.forEach(function (role) {
     if (cards[role]) cards[role].input.value = state[role].name;
   });
+  updateKarmaUi();
 }
 
 function snapshot() {
-  const screen = state.screen === "garden" || state.screen === "creator" || state.screen === "title"
+  const screen = state.screen === "garden" || state.screen === "creator"
+    || state.screen === "title" || state.screen === "ending"
     ? state.screen
     : "creator";
   return {
     screen: screen,
+    era: state.era === "caveman" ? "caveman" : "eden",
+    karma: clampKarma(state.karma),
     adam: Earth2.sanitizePerson(state.adam, Earth2.DEFAULTS.adam),
     eve: Earth2.sanitizePerson(state.eve, Earth2.DEFAULTS.eve),
   };
@@ -103,12 +126,18 @@ function clearGuest() {
 function applySave(data) {
   const source = data && typeof data === "object" ? data : {};
   const screen = source.screen;
-  state.screen = screen === "garden" || screen === "creator" || screen === "title" ? screen : "creator";
+  state.screen = screen === "garden" || screen === "creator" || screen === "title" || screen === "ending"
+    ? screen
+    : "creator";
+  state.era = source.era === "caveman" ? "caveman" : "eden";
+  state.karma = clampKarma(source.karma);
   state.adam = Earth2.sanitizePerson(source.adam, Earth2.DEFAULTS.adam);
   state.eve = Earth2.sanitizePerson(source.eve, Earth2.DEFAULTS.eve);
+  stampForms();
   ROLES.forEach(function (role) {
     if (cards[role]) cards[role].input.value = state[role].name;
   });
+  updateKarmaUi();
 }
 
 function setGuest(on) {
@@ -134,7 +163,7 @@ function pageUrl() {
 }
 
 function show(screen) {
-  ["title", "gate", "creator", "garden"].forEach(function (name) {
+  ["title", "gate", "creator", "garden", "ending"].forEach(function (name) {
     const el = $("screen-" + name);
     const on = name === screen;
     el.hidden = !on;
@@ -152,9 +181,27 @@ function show(screen) {
     ROLES.forEach(function (role) {
       cards[role].input.value = state[role].name;
     });
+    $("enter").textContent = state.era === "caveman" ? "Return" : "Enter the Garden";
     paintAll();
   }
-  if (screen === "garden") garden = Earth2.mountGarden($("world"), state);
+  const eraBar = $("era-bar");
+  if (eraBar) eraBar.hidden = !(screen === "garden" && state.era === "caveman");
+  if (screen !== "garden") setWorldNote("");
+  if (screen === "garden") {
+    stampForms();
+    setPowersBusy(false);
+    if (state.era === "caveman") {
+      garden = Earth2.mountCaveman($("world"), state, {
+        onKarma: addKarma,
+        onNote: setWorldNote,
+        onBusy: setPowersBusy,
+        karma: function () { return state.karma; },
+      });
+    } else {
+      garden = Earth2.mountGarden($("world"), state, { onTree: openTree });
+    }
+    updateKarmaUi();
+  }
   state.screen = screen === "gate" ? state.screen : screen;
 }
 
@@ -174,8 +221,13 @@ function syncPressed(role) {
   });
 }
 
+function importOpen() {
+  const dialog = $("import-dialog");
+  return !!(dialog && dialog.open);
+}
+
 function scheduleSave() {
-  if (!savesOpen || recovering) return;
+  if (!savesOpen || recovering || importOpen()) return;
   if (holdWrites) holdWrites = false;
   if (!guestMode && !(currentSession && currentSession.access_token)) return;
   setSaveState("Saving…");
@@ -186,7 +238,7 @@ function scheduleSave() {
 function flushSave(keepalive) {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  if (!savesOpen || recovering || holdWrites) return Promise.resolve();
+  if (!savesOpen || recovering || holdWrites || importOpen()) return Promise.resolve();
   const data = snapshot();
   if (guestMode) {
     try {
@@ -256,12 +308,103 @@ async function loadSave(session) {
   return data ? data.data : null;
 }
 
+function guestWaiting() {
+  return readGuest() || (keepProgress ? holdWorld : null);
+}
+
+function castNames(data) {
+  function one(raw, fallback) {
+    if (!raw || typeof raw.name !== "string") return fallback;
+    const name = raw.name.trim().slice(0, 16);
+    return name || fallback;
+  }
+  return one(data && data.adam, "Adam") + " and " + one(data && data.eve, "Eve");
+}
+
+function openImport(local, cloud) {
+  pendingLocal = local;
+  pendingCloud = cloud || null;
+  importMode = cloud ? "conflict" : "empty";
+  holdWrites = true;
+  const title = $("import-title");
+  const copy = $("import-copy");
+  const cast = $("import-cast");
+  const yes = $("import-yes");
+  const no = $("import-no");
+  const guest = castNames(local);
+  if (cloud) {
+    const account = castNames(cloud);
+    title.textContent = "This account already has a garden";
+    copy.textContent = "It stays as it is unless you replace it. Your guest garden remains on this browser if you keep the account one.";
+    cast.textContent = "Account garden: " + account + "\nGuest garden: " + guest;
+    yes.textContent = "Keep " + account;
+    no.textContent = "Replace it with " + guest;
+    yes.className = "btn primary";
+    no.className = "btn danger";
+  } else {
+    title.textContent = "Keep this garden?";
+    copy.textContent = "Save this guest garden to the account you just signed in with?";
+    cast.textContent = "Guest garden: " + guest;
+    yes.textContent = "Save " + guest;
+    no.textContent = "Start fresh";
+    yes.className = "btn primary";
+    no.className = "btn ghost";
+  }
+  show("creator");
+  const dialog = $("import-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+function finishImport() {
+  pendingLocal = null;
+  pendingCloud = null;
+  keepProgress = false;
+  holdWorld = null;
+  holdWrites = false;
+  const dialog = $("import-dialog");
+  if (dialog.open) dialog.close();
+}
+
+function useAccountGarden() {
+  const cloud = pendingCloud;
+  finishImport();
+  if (!cloud) {
+    clearGuest();
+    resetMemory();
+    setSaveState("");
+    show("creator");
+    return;
+  }
+  applySave(cloud);
+  setSaveState("Saved");
+  show(state.screen === "title" ? "creator" : state.screen);
+}
+
+function useGuestGarden() {
+  const local = pendingLocal;
+  finishImport();
+  if (!local) {
+    show("creator");
+    return;
+  }
+  applySave(local);
+  show(state.screen === "title" ? "creator" : state.screen);
+  flushSave().then(function () { clearGuest(); });
+}
+
 async function enterAccount(session) {
   currentSession = session;
   guestMode = false;
   signedInUserId = session.user.id;
   setGuest(false);
+  const local = guestWaiting();
+  if (local) {
+    holdWrites = true;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+  }
   if (recovering) {
+    holdWrites = false;
     show("gate");
     setGateMode("recover");
     return;
@@ -270,21 +413,24 @@ async function enterAccount(session) {
   try {
     cloud = await loadSave(session);
   } catch (err) {
+    holdWrites = false;
     setSaveState("Not saved");
     show("creator");
     return;
   }
+  if (local && cloud) {
+    openImport(local, cloud);
+    return;
+  }
+  if (local) {
+    openImport(local, null);
+    return;
+  }
+  holdWrites = false;
   if (cloud) {
     applySave(cloud);
     setSaveState("Saved");
     show(state.screen === "title" ? "creator" : state.screen);
-    return;
-  }
-  const local = readGuest() || (keepProgress ? holdWorld : null);
-  if (local) {
-    pendingLocal = local;
-    show("creator");
-    $("import-dialog").showModal();
     return;
   }
   resetMemory();
@@ -293,6 +439,12 @@ async function enterAccount(session) {
 }
 
 function leaveAccount() {
+  cancelShift();
+  pendingLocal = null;
+  pendingCloud = null;
+  holdWrites = false;
+  const importDialog = $("import-dialog");
+  if (importDialog && importDialog.open) importDialog.close();
   currentSession = null;
   signedInUserId = null;
   guestMode = false;
@@ -692,6 +844,7 @@ function stopGate() {
 }
 
 function resetWorld() {
+  cancelShift();
   const wasGuest = guestMode;
   resetMemory();
   if (wasGuest) clearGuest();
@@ -802,6 +955,129 @@ async function signOut() {
   if (dialog.open) dialog.close();
 }
 
+function updateKarmaUi() {
+  const word = state.karma > 0 ? "good" : state.karma < 0 ? "harsh" : "balanced";
+  const score = state.karma > 0 ? "+" + state.karma : String(state.karma);
+  document.querySelectorAll(".karma-word").forEach(function (el) { el.textContent = word; });
+  document.querySelectorAll(".karma-score").forEach(function (el) { el.textContent = score; });
+  const meter = document.querySelector(".meter");
+  if (meter) meter.style.setProperty("--karma", String(state.karma));
+}
+
+function addKarma(delta) {
+  state.karma = clampKarma(state.karma + delta);
+  updateKarmaUi();
+  flushSave();
+}
+
+function setWorldNote(text) {
+  const el = $("world-note");
+  if (!el) return;
+  el.hidden = !text;
+  el.textContent = text || "";
+}
+
+function setPowersBusy(busy) {
+  const fire = $("power-fire");
+  const meteor = $("power-meteor");
+  if (fire) fire.disabled = !!busy;
+  if (meteor) meteor.disabled = !!busy;
+}
+
+function openTree() {
+  const dialog = $("tree-dialog");
+  if (!dialog || dialog.open || state.era !== "eden") return;
+  dialog.showModal();
+}
+
+function chooseAbstain() {
+  const dialog = $("tree-dialog");
+  if (dialog && dialog.open) dialog.close();
+  show("ending");
+  flushSave();
+}
+
+function chooseCaveman() {
+  const dialog = $("tree-dialog");
+  if (dialog && dialog.open) dialog.close();
+  runShift(function () {
+    state.era = "caveman";
+    show("garden");
+    flushSave();
+  });
+}
+
+function playAgain() {
+  cancelShift();
+  state.era = "eden";
+  state.karma = 0;
+  updateKarmaUi();
+  setWorldNote("");
+  show("garden");
+  flushSave();
+}
+
+let shiftTimer = 0;
+let shiftRaf = 0;
+
+function cancelShift() {
+  clearTimeout(shiftTimer);
+  shiftTimer = 0;
+  cancelAnimationFrame(shiftRaf);
+  shiftRaf = 0;
+  const veil = $("shift");
+  if (veil) veil.hidden = true;
+}
+
+function paintShift(ctx, t) {
+  ctx.clearRect(0, 0, 96, 120);
+  ctx.imageSmoothingEnabled = false;
+  const y = 8 + Math.round(Math.min(1, t) * 78);
+  ctx.fillStyle = "#3e9444";
+  ctx.fillRect(48, y - 4, 7, 3);
+  ctx.fillStyle = "#2f6a28";
+  ctx.fillRect(44, y - 2, 5, 2);
+  ctx.fillStyle = "#d23b3b";
+  ctx.fillRect(40, y, 14, 12);
+  ctx.fillStyle = "#a82828";
+  ctx.fillRect(42, y + 7, 10, 4);
+  ctx.fillStyle = "#f0b0a8";
+  ctx.fillRect(43, y + 2, 4, 3);
+  ctx.fillStyle = "#6b4630";
+  ctx.fillRect(46, y - 1, 2, 3);
+}
+
+function runShift(done) {
+  cancelShift();
+  const veil = $("shift");
+  const text = $("shift-text");
+  const art = $("shift-art");
+  veil.hidden = false;
+  text.textContent = "The fruit is eaten.";
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dur = reduce ? 420 : 2600;
+  const ctx = art.getContext("2d");
+  const start = performance.now();
+  if (reduce) {
+    text.textContent = "Ages pass.";
+    paintShift(ctx, 1);
+  } else {
+    const loop = function (now) {
+      const t = Math.min(1, (now - start) / dur);
+      if (t > 0.46) text.textContent = "Ages pass.";
+      paintShift(ctx, t);
+      if (t < 1) shiftRaf = requestAnimationFrame(loop);
+    };
+    shiftRaf = requestAnimationFrame(loop);
+  }
+  shiftTimer = setTimeout(function () {
+    shiftTimer = 0;
+    cancelAnimationFrame(shiftRaf);
+    veil.hidden = true;
+    done();
+  }, dur);
+}
+
 function bind() {
   const cast = $("cast");
   ROLES.forEach(function (role) {
@@ -841,6 +1117,15 @@ function bind() {
     show("garden");
     flushSave();
   });
+  $("tree-abstain").addEventListener("click", chooseAbstain);
+  $("tree-caveman").addEventListener("click", chooseCaveman);
+  $("play-again").addEventListener("click", playAgain);
+  $("power-fire").addEventListener("click", function () {
+    if (garden && garden.giftFire) garden.giftFire();
+  });
+  $("power-meteor").addEventListener("click", function () {
+    if (garden && garden.meteor) garden.meteor();
+  });
   $("edit").addEventListener("click", function () {
     show("creator");
     flushSave();
@@ -852,26 +1137,17 @@ function bind() {
   $("settings-keep").addEventListener("click", offerSignup);
   $("settings-delete").addEventListener("click", deleteSave);
   $("settings-signout").addEventListener("click", signOut);
-  $("import-yes").addEventListener("click", async function () {
-    const local = pendingLocal;
-    pendingLocal = null;
-    keepProgress = false;
-    holdWorld = null;
-    $("import-dialog").close();
-    if (!local) return;
-    applySave(local);
-    show(state.screen === "title" ? "creator" : state.screen);
-    await flushSave();
-    clearGuest();
+  $("import-yes").addEventListener("click", function () {
+    if (importMode === "conflict") useAccountGarden();
+    else useGuestGarden();
   });
   $("import-no").addEventListener("click", function () {
-    pendingLocal = null;
-    keepProgress = false;
-    holdWorld = null;
-    clearGuest();
-    resetMemory();
-    $("import-dialog").close();
-    show("creator");
+    if (importMode === "conflict") useGuestGarden();
+    else useAccountGarden();
+  });
+  $("import-dialog").addEventListener("close", function () {
+    if (!pendingLocal) return;
+    useAccountGarden();
   });
 
   document.addEventListener("visibilitychange", function () {

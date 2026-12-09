@@ -104,7 +104,7 @@
       <h1 class="sr-only">Garden of Eden</h1>
       <header class="topbar">
         <div class="status-stack">
-          <p class="karma-label">World karma: <em>balanced</em></p>
+          <p class="karma-label">World karma: <em class="karma-word">balanced</em> <strong class="karma-score">0</strong></p>
           <p class="guest-badge" hidden>Guest: progress is saved on this browser only.</p>
           <p class="save-state" hidden></p>
         </div>
@@ -126,10 +126,23 @@
           <button id="restart-garden" class="btn ghost" type="button">Start over</button>
         </div>
       </header>
+      <div id="era-bar" class="era-bar" hidden>
+        <p class="era-name">Caveman era</p>
+        <button id="power-fire" class="btn primary" type="button">Rain and fire</button>
+        <button id="power-meteor" class="btn danger" type="button">Meteor</button>
+      </div>
+      <p id="world-note" class="world-note" hidden></p>
       <div class="garden-main">
         <div class="world-stage">
           <canvas id="world" width="320" height="240" role="img" aria-label="Garden of Eden"></canvas>
         </div>
+      </div>
+    </section>
+
+    <section id="screen-ending" class="screen" hidden>
+      <div class="ending-wrap">
+        <h1 class="ending-title">Game Over (You Win!)</h1>
+        <button id="play-again" class="btn primary" type="button">Play again</button>
       </div>
     </section>
   </div>
@@ -146,18 +159,46 @@
       <button class="btn ghost" type="submit" value="close">Close</button>
     </form>
   </dialog>
+  <dialog id="tree-dialog" class="settings-dialog">
+    <form method="dialog" class="settings-panel tree-panel">
+      <p class="pixel-kicker">Earth 2</p>
+      <h2 id="tree-title">Tree of Knowledge</h2>
+      <p>The fruit is in reach.</p>
+      <button id="tree-abstain" class="btn primary" type="button">Don't eat</button>
+      <button id="tree-caveman" class="btn ghost" type="button">Caveman era</button>
+      <p id="era-soon-label" class="field-label">Coming soon</p>
+      <div class="era-soon" role="group" aria-labelledby="era-soon-label">
+        <button type="button" class="era-chip" disabled title="Coming soon">B.C.</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">A.C.</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">Roman Empire</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">Renaissance</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">70s</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">80s</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">90s</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">Modern</button>
+        <button type="button" class="era-chip" disabled title="Coming soon">Future</button>
+      </div>
+      <button class="btn ghost" type="submit" value="close">Close</button>
+    </form>
+  </dialog>
   <dialog id="import-dialog" class="settings-dialog">
     <form method="dialog" class="settings-panel">
-      <h2>Keep this garden?</h2>
-      <p>This browser has a guest garden. Save it to your account?</p>
+      <h2 id="import-title">Keep this garden?</h2>
+      <p id="import-copy">This browser has a guest garden. Save it to your account?</p>
+      <p id="import-cast" class="import-cast"></p>
       <button id="import-yes" class="btn primary" type="button">Bring it over</button>
       <button id="import-no" class="btn ghost" type="button">Start fresh</button>
     </form>
   </dialog>
+  <div id="shift" class="shift" hidden>
+    <canvas id="shift-art" width="96" height="120" aria-hidden="true"></canvas>
+    <p id="shift-text"></p>
+  </div>
   <noscript><p class="noscript">Earth 2 needs JavaScript to tend the garden.</p></noscript>
   <script src="js/data.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/garden.js"></script>
+  <script src="js/caveman.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

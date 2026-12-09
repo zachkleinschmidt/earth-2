@@ -210,7 +210,10 @@
     };
   }
 
-  Earth2.mountGarden = function (canvas, people) {
+  Earth2.mountGarden = function (canvas, people, hooks) {
+    hooks = hooks || {};
+    if (people.adam) people.adam.form = "adam";
+    if (people.eve) people.eve.form = "eve";
     const stage = canvas.parentElement;
     const ground = buildGround();
     const props = collectTrees();
@@ -233,8 +236,53 @@
 
     canvas.setAttribute(
       "aria-label",
-      people.adam.name + " and " + people.eve.name + " wandering the Garden of Eden"
+      people.adam.name + " and " + people.eve.name + " in the Garden of Eden. The Tree of Knowledge stands in the center."
     );
+
+    function treeBounds() {
+      if (!props.know) return null;
+      const base = (props.know.maxR + 1) * TILE;
+      const center = ((props.know.minC + props.know.maxC + 1) / 2) * TILE;
+      return {
+        left: Math.round(center - Earth2.TREE.w / 2),
+        top: base - 64,
+        width: Earth2.TREE.w,
+        height: Earth2.TREE.h,
+      };
+    }
+
+    function eventToWorld(event) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return {
+        x: (event.clientX - rect.left) * (canvas.width / rect.width),
+        y: (event.clientY - rect.top) * (canvas.height / rect.height),
+      };
+    }
+
+    function hitsTree(point) {
+      const box = treeBounds();
+      if (!box || !point) return false;
+      return point.x >= box.left && point.x < box.left + box.width
+        && point.y >= box.top && point.y < box.top + box.height;
+    }
+
+    function onMove(event) {
+      canvas.style.cursor = hitsTree(eventToWorld(event)) ? "pointer" : "";
+    }
+
+    function onLeave() {
+      canvas.style.cursor = "";
+    }
+
+    function onClick(event) {
+      if (!hooks.onTree) return;
+      if (hitsTree(eventToWorld(event))) hooks.onTree();
+    }
+
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerleave", onLeave);
+    canvas.addEventListener("click", onClick);
 
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
@@ -392,6 +440,10 @@
       stop: function () {
         running = false;
         cancelAnimationFrame(raf);
+        canvas.removeEventListener("pointermove", onMove);
+        canvas.removeEventListener("pointerleave", onLeave);
+        canvas.removeEventListener("click", onClick);
+        canvas.style.cursor = "";
         labels.forEach(function (el) { el.remove(); });
       },
     };
