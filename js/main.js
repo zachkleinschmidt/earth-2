@@ -54,27 +54,48 @@ function $(id) {
 function fresh() {
   return {
     screen: "title",
-    adam: Object.assign({}, Earth2.DEFAULTS.adam),
-    eve: Object.assign({}, Earth2.DEFAULTS.eve),
+    era: "eden",
+    karma: 0,
+    adam: Object.assign({ form: "adam" }, Earth2.DEFAULTS.adam),
+    eve: Object.assign({ form: "eve" }, Earth2.DEFAULTS.eve),
   };
+}
+
+function stampForms() {
+  state.adam.form = "adam";
+  state.eve.form = "eve";
+}
+
+function clampKarma(value) {
+  let karma = Math.round(Number(value));
+  if (!isFinite(karma)) karma = 0;
+  if (karma > 100) karma = 100;
+  if (karma < -100) karma = -100;
+  return karma;
 }
 
 function resetMemory() {
   const next = fresh();
   state.screen = next.screen;
+  state.era = next.era;
+  state.karma = next.karma;
   state.adam = next.adam;
   state.eve = next.eve;
   ROLES.forEach(function (role) {
     if (cards[role]) cards[role].input.value = state[role].name;
   });
+  updateKarmaUi();
 }
 
 function snapshot() {
-  const screen = state.screen === "garden" || state.screen === "creator" || state.screen === "title"
+  const screen = state.screen === "garden" || state.screen === "creator"
+    || state.screen === "title" || state.screen === "ending"
     ? state.screen
     : "creator";
   return {
     screen: screen,
+    era: state.era === "caveman" ? "caveman" : "eden",
+    karma: clampKarma(state.karma),
     adam: Earth2.sanitizePerson(state.adam, Earth2.DEFAULTS.adam),
     eve: Earth2.sanitizePerson(state.eve, Earth2.DEFAULTS.eve),
   };
@@ -103,12 +124,18 @@ function clearGuest() {
 function applySave(data) {
   const source = data && typeof data === "object" ? data : {};
   const screen = source.screen;
-  state.screen = screen === "garden" || screen === "creator" || screen === "title" ? screen : "creator";
+  state.screen = screen === "garden" || screen === "creator" || screen === "title" || screen === "ending"
+    ? screen
+    : "creator";
+  state.era = source.era === "caveman" ? "caveman" : "eden";
+  state.karma = clampKarma(source.karma);
   state.adam = Earth2.sanitizePerson(source.adam, Earth2.DEFAULTS.adam);
   state.eve = Earth2.sanitizePerson(source.eve, Earth2.DEFAULTS.eve);
+  stampForms();
   ROLES.forEach(function (role) {
     if (cards[role]) cards[role].input.value = state[role].name;
   });
+  updateKarmaUi();
 }
 
 function setGuest(on) {
@@ -134,7 +161,7 @@ function pageUrl() {
 }
 
 function show(screen) {
-  ["title", "gate", "creator", "garden"].forEach(function (name) {
+  ["title", "gate", "creator", "garden", "ending"].forEach(function (name) {
     const el = $("screen-" + name);
     const on = name === screen;
     el.hidden = !on;
@@ -152,9 +179,27 @@ function show(screen) {
     ROLES.forEach(function (role) {
       cards[role].input.value = state[role].name;
     });
+    $("enter").textContent = state.era === "caveman" ? "Return" : "Enter the Garden";
     paintAll();
   }
-  if (screen === "garden") garden = Earth2.mountGarden($("world"), state);
+  const eraBar = $("era-bar");
+  if (eraBar) eraBar.hidden = !(screen === "garden" && state.era === "caveman");
+  if (screen !== "garden") setWorldNote("");
+  if (screen === "garden") {
+    stampForms();
+    setPowersBusy(false);
+    if (state.era === "caveman") {
+      garden = Earth2.mountCaveman($("world"), state, {
+        onKarma: addKarma,
+        onNote: setWorldNote,
+        onBusy: setPowersBusy,
+        karma: function () { return state.karma; },
+      });
+    } else {
+      garden = Earth2.mountGarden($("world"), state, { onTree: openTree });
+    }
+    updateKarmaUi();
+  }
   state.screen = screen === "gate" ? state.screen : screen;
 }
 
@@ -293,6 +338,7 @@ async function enterAccount(session) {
 }
 
 function leaveAccount() {
+  cancelShift();
   currentSession = null;
   signedInUserId = null;
   guestMode = false;
@@ -692,6 +738,7 @@ function stopGate() {
 }
 
 function resetWorld() {
+  cancelShift();
   const wasGuest = guestMode;
   resetMemory();
   if (wasGuest) clearGuest();
@@ -802,6 +849,129 @@ async function signOut() {
   if (dialog.open) dialog.close();
 }
 
+function updateKarmaUi() {
+  const word = state.karma > 0 ? "good" : state.karma < 0 ? "harsh" : "balanced";
+  const score = state.karma > 0 ? "+" + state.karma : String(state.karma);
+  document.querySelectorAll(".karma-word").forEach(function (el) { el.textContent = word; });
+  document.querySelectorAll(".karma-score").forEach(function (el) { el.textContent = score; });
+  const meter = document.querySelector(".meter");
+  if (meter) meter.style.setProperty("--karma", String(state.karma));
+}
+
+function addKarma(delta) {
+  state.karma = clampKarma(state.karma + delta);
+  updateKarmaUi();
+  flushSave();
+}
+
+function setWorldNote(text) {
+  const el = $("world-note");
+  if (!el) return;
+  el.hidden = !text;
+  el.textContent = text || "";
+}
+
+function setPowersBusy(busy) {
+  const fire = $("power-fire");
+  const meteor = $("power-meteor");
+  if (fire) fire.disabled = !!busy;
+  if (meteor) meteor.disabled = !!busy;
+}
+
+function openTree() {
+  const dialog = $("tree-dialog");
+  if (!dialog || dialog.open || state.era !== "eden") return;
+  dialog.showModal();
+}
+
+function chooseAbstain() {
+  const dialog = $("tree-dialog");
+  if (dialog && dialog.open) dialog.close();
+  show("ending");
+  flushSave();
+}
+
+function chooseCaveman() {
+  const dialog = $("tree-dialog");
+  if (dialog && dialog.open) dialog.close();
+  runShift(function () {
+    state.era = "caveman";
+    show("garden");
+    flushSave();
+  });
+}
+
+function playAgain() {
+  cancelShift();
+  state.era = "eden";
+  state.karma = 0;
+  updateKarmaUi();
+  setWorldNote("");
+  show("garden");
+  flushSave();
+}
+
+let shiftTimer = 0;
+let shiftRaf = 0;
+
+function cancelShift() {
+  clearTimeout(shiftTimer);
+  shiftTimer = 0;
+  cancelAnimationFrame(shiftRaf);
+  shiftRaf = 0;
+  const veil = $("shift");
+  if (veil) veil.hidden = true;
+}
+
+function paintShift(ctx, t) {
+  ctx.clearRect(0, 0, 96, 120);
+  ctx.imageSmoothingEnabled = false;
+  const y = 8 + Math.round(Math.min(1, t) * 78);
+  ctx.fillStyle = "#3e9444";
+  ctx.fillRect(48, y - 4, 7, 3);
+  ctx.fillStyle = "#2f6a28";
+  ctx.fillRect(44, y - 2, 5, 2);
+  ctx.fillStyle = "#d23b3b";
+  ctx.fillRect(40, y, 14, 12);
+  ctx.fillStyle = "#a82828";
+  ctx.fillRect(42, y + 7, 10, 4);
+  ctx.fillStyle = "#f0b0a8";
+  ctx.fillRect(43, y + 2, 4, 3);
+  ctx.fillStyle = "#6b4630";
+  ctx.fillRect(46, y - 1, 2, 3);
+}
+
+function runShift(done) {
+  cancelShift();
+  const veil = $("shift");
+  const text = $("shift-text");
+  const art = $("shift-art");
+  veil.hidden = false;
+  text.textContent = "The fruit is eaten.";
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dur = reduce ? 420 : 2600;
+  const ctx = art.getContext("2d");
+  const start = performance.now();
+  if (reduce) {
+    text.textContent = "Ages pass.";
+    paintShift(ctx, 1);
+  } else {
+    const loop = function (now) {
+      const t = Math.min(1, (now - start) / dur);
+      if (t > 0.46) text.textContent = "Ages pass.";
+      paintShift(ctx, t);
+      if (t < 1) shiftRaf = requestAnimationFrame(loop);
+    };
+    shiftRaf = requestAnimationFrame(loop);
+  }
+  shiftTimer = setTimeout(function () {
+    shiftTimer = 0;
+    cancelAnimationFrame(shiftRaf);
+    veil.hidden = true;
+    done();
+  }, dur);
+}
+
 function bind() {
   const cast = $("cast");
   ROLES.forEach(function (role) {
@@ -840,6 +1010,15 @@ function bind() {
     normalizeNames();
     show("garden");
     flushSave();
+  });
+  $("tree-abstain").addEventListener("click", chooseAbstain);
+  $("tree-caveman").addEventListener("click", chooseCaveman);
+  $("play-again").addEventListener("click", playAgain);
+  $("power-fire").addEventListener("click", function () {
+    if (garden && garden.giftFire) garden.giftFire();
+  });
+  $("power-meteor").addEventListener("click", function () {
+    if (garden && garden.meteor) garden.meteor();
   });
   $("edit").addEventListener("click", function () {
     show("creator");

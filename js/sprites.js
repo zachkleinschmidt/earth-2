@@ -140,7 +140,99 @@
     R(ctx, x + 1, y + 3, 2, 2, light);
   }
 
+  function drawEveHairVeil(ctx, person, p) {
+    const style = person.hairStyle;
+    if (style !== "long" && style !== "waves" && style !== "braids") return;
+    R(ctx, 13, 34, 3, 14, p.hair);
+    R(ctx, 32, 34, 3, 14, p.hairD);
+    R(ctx, 15, 42, 2, 8, p.hairD);
+    R(ctx, 31, 42, 2, 8, p.hair);
+    if (style === "long") {
+      R(ctx, 14, 46, 3, 6, p.hair);
+      R(ctx, 31, 46, 3, 6, p.hairD);
+    }
+  }
+
+  function drawEvePortraitBody(ctx, person, p) {
+    if (person.clothing !== "robe") {
+      R(ctx, 18, 51, 5, 9, p.skin);
+      R(ctx, 25, 51, 5, 9, p.skin);
+      R(ctx, 18, 51, 2, 9, p.skinD);
+      R(ctx, 28, 51, 2, 9, p.skinD);
+      R(ctx, 17, 59, 6, 3, p.skinD);
+      R(ctx, 25, 59, 6, 3, p.skinD);
+    }
+
+    R(ctx, 16, 32, 16, 4, p.skin);
+    R(ctx, 18, 32, 6, 3, p.skinL);
+    R(ctx, 18, 43, 12, 4, p.skin);
+    R(ctx, 15, 47, 18, 6, p.skin);
+    R(ctx, 16, 48, 5, 3, p.skinL);
+    R(ctx, 14, 42, 3, 9, p.skin);
+    R(ctx, 31, 42, 3, 9, p.skinD);
+    R(ctx, 14, 42, 1, 9, p.skinD);
+    R(ctx, 33, 42, 1, 9, shade(p.skin, -0.32));
+    R(ctx, 14, 50, 3, 2, p.skinD);
+    R(ctx, 31, 50, 3, 2, p.skinD);
+
+    if (person.clothing === "fig") {
+      R(ctx, 12, 34, 10, 8, p.cloth);
+      R(ctx, 26, 34, 10, 8, p.cloth);
+      R(ctx, 18, 35, 12, 7, p.cloth);
+      R(ctx, 11, 37, 3, 4, p.cloth);
+      R(ctx, 34, 37, 3, 4, p.clothD);
+      drawLeaf(ctx, 11, 34, p.cloth, p.clothD, p.clothL);
+      drawLeaf(ctx, 19, 35, p.cloth, p.clothD, p.clothL);
+      drawLeaf(ctx, 27, 34, p.cloth, p.clothD, p.clothL);
+      R(ctx, 14, 36, 4, 2, p.clothL);
+      R(ctx, 30, 36, 3, 2, p.clothL);
+      R(ctx, 22, 38, 4, 3, p.clothD);
+      drawLeaf(ctx, 13, 46, p.cloth, p.clothD, p.clothL);
+      drawLeaf(ctx, 20, 47, p.cloth, p.clothD, p.clothL);
+      drawLeaf(ctx, 26, 46, p.cloth, p.clothD, p.clothL);
+    } else if (person.clothing === "robe") {
+      R(ctx, 12, 33, 24, 11, p.cloth);
+      R(ctx, 14, 34, 8, 6, p.clothL);
+      R(ctx, 17, 43, 14, 4, p.cloth);
+      R(ctx, 12, 47, 24, 13, p.cloth);
+      R(ctx, 14, 49, 14, 8, p.clothL);
+      R(ctx, 23, 34, 2, 22, p.clothD);
+      R(ctx, 16, 44, 16, 2, p.belt);
+      R(ctx, 22, 44, 4, 2, "#e6c36a");
+      R(ctx, 12, 35, 4, 8, p.cloth);
+      R(ctx, 32, 35, 4, 8, p.clothD);
+      R(ctx, 12, 42, 3, 3, p.skin);
+      R(ctx, 33, 42, 3, 3, p.skinD);
+      R(ctx, 20, 33, 8, 3, p.skin);
+      R(ctx, 21, 33, 4, 2, p.skinL);
+    } else if (person.clothing === "tunic") {
+      R(ctx, 12, 33, 24, 10, p.cloth);
+      R(ctx, 14, 34, 8, 5, p.clothL);
+      R(ctx, 17, 42, 14, 4, p.cloth);
+      R(ctx, 14, 45, 20, 7, p.clothD);
+      R(ctx, 16, 43, 16, 2, p.belt);
+      R(ctx, 22, 43, 4, 2, "#e6c36a");
+      R(ctx, 10, 35, 4, 7, p.cloth);
+      R(ctx, 34, 35, 4, 7, p.clothD);
+      R(ctx, 20, 33, 8, 2, p.skin);
+      R(ctx, 23, 36, 2, 6, p.clothD);
+    } else {
+      R(ctx, 12, 34, 24, 8, p.cloth);
+      R(ctx, 14, 35, 8, 4, p.clothL);
+      R(ctx, 28, 35, 6, 6, p.clothD);
+      R(ctx, 17, 42, 14, 3, p.cloth);
+      R(ctx, 14, 45, 20, 10, p.cloth);
+      R(ctx, 16, 46, 8, 6, p.clothL);
+      R(ctx, 26, 46, 6, 6, p.clothD);
+      R(ctx, 18, 43, 12, 2, p.belt);
+    }
+  }
+
   function drawPortraitBody(ctx, person, p) {
+    if (person.form === "eve") {
+      drawEvePortraitBody(ctx, person, p);
+      return;
+    }
     if (person.clothing !== "robe") {
       R(ctx, 18, 48, 5, 12, p.skin);
       R(ctx, 25, 48, 5, 12, p.skin);
@@ -299,10 +391,12 @@
     drawPortraitBody(ctx, person, p);
     drawPortraitFace(ctx, p);
     drawPortraitHair(ctx, person, p);
+    if (person.form === "eve") drawEveHairVeil(ctx, person, p);
   }
 
   function portraitKey(person) {
     return [
+      person.form === "eve" ? "eve" : "adam",
       person.skin,
       person.hairStyle,
       person.hairColor,
@@ -329,13 +423,77 @@
     ctx.drawImage(spr, 0, 0);
   };
 
-  function drawDown(ctx, person, p) {
+  function drawEveDownBody(ctx, person, p) {
     if (person.clothing !== "robe") {
       R(ctx, 4, 18, 3, 3, p.skin);
       R(ctx, 9, 18, 3, 3, p.skinD);
       R(ctx, 4, 21, 3, 2, p.skinD);
       R(ctx, 9, 21, 3, 2, shade(p.skin, -0.32));
     }
+    R(ctx, 5, 15, 6, 2, p.skin);
+    R(ctx, 4, 16, 8, 2, p.skin);
+    R(ctx, 3, 15, 2, 3, p.skin);
+    R(ctx, 11, 15, 2, 3, p.skinD);
+  }
+
+  function drawEveDownCover(ctx, person, p) {
+    const style = person.hairStyle;
+    const long = style === "long" || style === "waves" || style === "braids";
+    if (person.clothing === "fig") {
+      R(ctx, 0, 12, 4, 3, p.cloth);
+      R(ctx, 12, 12, 4, 3, p.clothD);
+      R(ctx, 4, 13, 8, 2, p.cloth);
+      R(ctx, 1, 12, 2, 1, p.clothL);
+      R(ctx, 13, 12, 2, 1, p.clothL);
+      R(ctx, 7, 13, 2, 2, p.clothD);
+      R(ctx, 2, 16, 5, 2, p.cloth);
+      R(ctx, 9, 16, 5, 2, p.clothD);
+      R(ctx, 3, 16, 2, 1, p.clothL);
+    } else if (person.clothing === "robe") {
+      R(ctx, 1, 12, 4, 4, p.cloth);
+      R(ctx, 11, 12, 4, 4, p.clothD);
+      R(ctx, 4, 13, 8, 3, p.cloth);
+      R(ctx, 5, 13, 3, 2, p.clothL);
+      R(ctx, 7, 13, 2, 4, p.clothD);
+      R(ctx, 5, 16, 6, 1, p.belt);
+      R(ctx, 2, 17, 12, 6, p.cloth);
+      R(ctx, 4, 18, 5, 4, p.clothL);
+      R(ctx, 3, 21, 10, 2, p.clothD);
+    } else if (person.clothing === "tunic") {
+      R(ctx, 1, 12, 4, 3, p.cloth);
+      R(ctx, 11, 12, 4, 3, p.clothD);
+      R(ctx, 4, 13, 8, 2, p.cloth);
+      R(ctx, 5, 13, 3, 1, p.clothL);
+      R(ctx, 5, 15, 6, 1, p.belt);
+      R(ctx, 3, 16, 10, 2, p.clothD);
+    } else {
+      R(ctx, 1, 12, 4, 3, p.cloth);
+      R(ctx, 11, 12, 4, 3, p.clothD);
+      R(ctx, 4, 13, 8, 3, p.cloth);
+      R(ctx, 10, 13, 3, 3, p.clothD);
+      R(ctx, 5, 13, 3, 1, p.clothL);
+      R(ctx, 3, 16, 10, 2, p.cloth);
+      R(ctx, 5, 15, 6, 1, p.belt);
+    }
+    if (long) {
+      R(ctx, 0, 11, 2, 6, p.hair);
+      R(ctx, 14, 11, 2, 6, p.hairD);
+      if (style === "long") {
+        R(ctx, 0, 16, 2, 3, p.hairD);
+        R(ctx, 14, 16, 2, 3, p.hair);
+      }
+    }
+  }
+
+  function drawDown(ctx, person, p) {
+    if (person.form === "eve") drawEveDownBody(ctx, person, p);
+    else if (person.clothing !== "robe") {
+      R(ctx, 4, 18, 3, 3, p.skin);
+      R(ctx, 9, 18, 3, 3, p.skinD);
+      R(ctx, 4, 21, 3, 2, p.skinD);
+      R(ctx, 9, 21, 3, 2, shade(p.skin, -0.32));
+    }
+    if (person.form !== "eve") {
     R(ctx, 4, 12, 8, 7, p.skin);
     R(ctx, 3, 13, 2, 5, p.skin);
     R(ctx, 11, 13, 2, 5, p.skinD);
@@ -360,6 +518,7 @@
       R(ctx, 8, 13, 4, 6, p.clothL);
       R(ctx, 10, 13, 2, 6, p.clothD);
       R(ctx, 3, 13, 2, 5, p.skin);
+    }
     }
 
     R(ctx, 4, 6, 8, 7, p.skin);
@@ -412,26 +571,62 @@
       R(ctx, 2, 19, 2, 1, p.cloth);
       R(ctx, 12, 19, 2, 1, p.cloth);
     }
+    if (person.form === "eve") drawEveDownCover(ctx, person, p);
   }
 
-  function drawUp(ctx, person, p) {
+  function drawEveUpBody(ctx, person, p) {
     if (person.clothing !== "robe") {
       R(ctx, 4, 18, 3, 3, p.skinD);
       R(ctx, 9, 18, 3, 3, p.skin);
       R(ctx, 4, 21, 3, 2, shade(p.skin, -0.35));
       R(ctx, 9, 21, 3, 2, p.skinD);
     }
+    R(ctx, 3, 16, 10, 3, p.skin);
+    R(ctx, 5, 14, 6, 2, p.skin);
+    R(ctx, 4, 12, 8, 2, p.skin);
     if (person.clothing === "fig") {
+      R(ctx, 2, 12, 12, 3, p.cloth);
+      R(ctx, 4, 12, 3, 1, p.clothL);
+      R(ctx, 3, 16, 10, 2, p.cloth);
+      R(ctx, 4, 16, 2, 1, p.clothL);
+    } else if (person.clothing === "robe") {
+      R(ctx, 2, 12, 12, 11, p.cloth);
+      R(ctx, 5, 14, 6, 4, p.clothD);
+      R(ctx, 3, 17, 10, 6, p.cloth);
+      R(ctx, 4, 21, 8, 2, p.clothD);
+      R(ctx, 5, 16, 6, 1, p.belt);
+    } else if (person.clothing === "tunic") {
+      R(ctx, 2, 12, 12, 4, p.cloth);
+      R(ctx, 5, 13, 6, 2, p.clothD);
+      R(ctx, 4, 16, 8, 2, p.cloth);
+      R(ctx, 5, 15, 6, 1, p.belt);
+    } else {
+      R(ctx, 3, 12, 10, 6, p.cloth);
+      R(ctx, 5, 14, 6, 3, p.clothD);
+      R(ctx, 4, 16, 8, 2, p.cloth);
+    }
+  }
+
+  function drawUp(ctx, person, p) {
+    if (person.form === "eve") {
+      drawEveUpBody(ctx, person, p);
+    } else if (person.clothing !== "robe") {
+      R(ctx, 4, 18, 3, 3, p.skinD);
+      R(ctx, 9, 18, 3, 3, p.skin);
+      R(ctx, 4, 21, 3, 2, shade(p.skin, -0.35));
+      R(ctx, 9, 21, 3, 2, p.skinD);
+    }
+    if (person.form !== "eve" && person.clothing === "fig") {
       R(ctx, 4, 12, 8, 7, p.skin);
       R(ctx, 5, 16, 6, 2, p.cloth);
-    } else if (person.clothing === "robe") {
+    } else if (person.form !== "eve" && person.clothing === "robe") {
       R(ctx, 3, 12, 10, 11, p.cloth);
       R(ctx, 5, 13, 6, 8, p.clothD);
       R(ctx, 4, 21, 8, 2, p.clothD);
-    } else if (person.clothing === "tunic") {
+    } else if (person.form !== "eve" && person.clothing === "tunic") {
       R(ctx, 3, 12, 10, 6, p.cloth);
       R(ctx, 5, 13, 6, 4, p.clothD);
-    } else {
+    } else if (person.form !== "eve") {
       R(ctx, 4, 12, 8, 8, p.cloth);
       R(ctx, 6, 13, 4, 6, p.clothD);
     }
@@ -465,13 +660,51 @@
     }
   }
 
-  function drawRight(ctx, person, p) {
+  function drawEveRightBody(ctx, person, p) {
     if (person.clothing !== "robe") {
       R(ctx, 6, 18, 3, 3, p.skinD);
       R(ctx, 8, 19, 3, 2, p.skin);
       R(ctx, 6, 21, 3, 2, shade(p.skin, -0.34));
       R(ctx, 9, 21, 3, 2, p.skinD);
     }
+    R(ctx, 4, 16, 7, 3, p.skin);
+    R(ctx, 6, 15, 4, 1, p.skin);
+    R(ctx, 4, 14, 2, 4, p.skinD);
+    if (person.clothing === "fig") {
+      R(ctx, 7, 13, 6, 3, p.cloth);
+      R(ctx, 12, 13, 3, 2, p.clothL);
+      R(ctx, 13, 14, 2, 2, p.clothD);
+      R(ctx, 4, 16, 6, 2, p.cloth);
+      R(ctx, 5, 16, 2, 1, p.clothL);
+    } else if (person.clothing === "robe") {
+      R(ctx, 5, 13, 8, 4, p.cloth);
+      R(ctx, 11, 13, 3, 3, p.clothL);
+      R(ctx, 6, 16, 6, 7, p.cloth);
+      R(ctx, 7, 18, 4, 4, p.clothD);
+      R(ctx, 6, 16, 5, 1, p.belt);
+      R(ctx, 5, 21, 7, 2, p.clothD);
+    } else if (person.clothing === "tunic") {
+      R(ctx, 6, 13, 8, 3, p.cloth);
+      R(ctx, 11, 13, 2, 2, p.clothL);
+      R(ctx, 6, 16, 6, 1, p.belt);
+      R(ctx, 5, 17, 6, 2, p.clothD);
+    } else {
+      R(ctx, 6, 13, 8, 4, p.cloth);
+      R(ctx, 11, 13, 3, 3, p.clothD);
+      R(ctx, 5, 16, 6, 2, p.cloth);
+      R(ctx, 6, 15, 4, 1, p.belt);
+    }
+  }
+
+  function drawRight(ctx, person, p) {
+    if (person.form === "eve") drawEveRightBody(ctx, person, p);
+    else if (person.clothing !== "robe") {
+      R(ctx, 6, 18, 3, 3, p.skinD);
+      R(ctx, 8, 19, 3, 2, p.skin);
+      R(ctx, 6, 21, 3, 2, shade(p.skin, -0.34));
+      R(ctx, 9, 21, 3, 2, p.skinD);
+    }
+    if (person.form !== "eve") {
     R(ctx, 5, 12, 7, 7, p.skin);
     R(ctx, 10, 13, 2, 5, p.skinD);
 
@@ -487,9 +720,10 @@
       R(ctx, 5, 12, 8, 6, p.cloth);
       R(ctx, 6, 13, 5, 4, p.clothL);
       R(ctx, 6, 16, 6, 1, p.belt);
-    } else {
+    } else if (person.form !== "eve") {
       R(ctx, 6, 12, 6, 8, p.cloth);
       R(ctx, 8, 13, 3, 6, p.clothD);
+    }
     }
 
     R(ctx, 5, 6, 7, 7, p.skin);
